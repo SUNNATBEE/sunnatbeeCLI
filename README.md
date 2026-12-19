@@ -440,6 +440,36 @@ o'rnatishni taklif qiladi:
 
 ---
 
+## 🆓 Bepul kodlash modellari va avto-router (`--models`)
+
+Aidevix faqat **kodlash** modellari katalogini (`config/models.conf`) olib yuradi:
+Nemotron 3 Ultra, Kimi K3.1 Pro, GLM-5.3, Qwen4, MiniMax va lokal Ollama
+(`qwen3-coder`, ...). Provayderlar: OpenRouter va NVIDIA (`build.nvidia.com`
+bepul tier) kalitlari, Ollama esa kalitsiz.
+
+```bash
+aidevix --models            # yumshoq menyu: Avto (router) · modellar · holati
+aidevix --models --list     # oddiy jadval (stdout)
+aidevix --model auto        # menyusiz o'rnatish (yoki ID; off = o'chirish)
+aidevix --router status     # router: faol model, sovuyotgan modellar + qolgan vaqt
+```
+
+Holat: `ready` (kalit bor) · `needs key` (qaysi `*_API_KEY` va qayerdan olish
+ko'rsatiladi) · `local` (Ollama ishlayapti va model yuklangan). Birinchi qator —
+**Avto (router)**: `bin/aidevix-router.js` (Node ≥ 14, bog'liqliksiz) `127.0.0.1:4141`
+da OpenAI-mos proksi bo'lib, limit/quota (429, 402, 5xx, timeout) bo'lsa modelni
+sovitib (`Retry-After` hurmat qilinadi, aks holda 60s → 120s → … 1 soat) keyingi
+bepul modelga o'tadi; sovish tugagach avtomatik qaytadi. Streamda fallback faqat
+birinchi baytdan OLDIN. Kalitlar logga yozilmaydi.
+
+Model tanlangan bo'lsa **Qwen Code** va **Aider** ishga tushganda router o'zi
+yoqiladi va `OPENAI_BASE_URL`/`OPENAI_API_BASE`/`OPENAI_API_KEY=aidevix-local`/
+`OPENAI_MODEL` shu agent uchun beriladi (sizning OPENAI_* qiymatlaringiz O'SHA
+ishga tushirish uchun almashtiriladi). Boshqa agentlarga tegilmaydi. Model
+tanlanmagan bo'lsa hech narsa o'zgarmaydi. Kalitlarni o'rnatgach routerni
+qayta ishga tushiring (`--router stop` → `start`). Foydalanuvchi modellari:
+`~/.config/ai-cli/models.conf` (bir xil ID bo'lsa sizniki ustun).
+
 ## 🔐 Login / API kalitlar
 
 Ko'pchilik AI CLI'lar ishlashidan oldin **hisobga kirish (login)** yoki **API

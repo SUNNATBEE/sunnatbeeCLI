@@ -11,16 +11,22 @@ SHELL := /usr/bin/env bash
 # lib/ui.sh va i18n fayllari HAM shu ro'yxatda bo'lishi shart — aks holda
 # dizayn tizimi (500+ qator) umuman lint/sintaksis tekshiruvidan o'tmaydi.
 SCRIPTS := bootstrap.sh install.sh uninstall.sh bin/ai-selector.sh \
-           lib/common.sh lib/ui.sh lib/i18n.sh lib/i18n/en.sh \
+           lib/common.sh lib/ui.sh lib/i18n.sh lib/i18n/en.sh lib/models.sh \
            completions/aidevix.bash
 
-.PHONY: test lint syntax check install-dev help
+.PHONY: test test-router lint syntax check install-dev help
 
 help:
 	@echo "Buyruqlar: test · lint · syntax · check · install-dev"
 
 test:
 	@bats --print-output-on-failure tests/
+
+# Router (Node, bog'liqliksiz) testlari — node --test; node yo'q bo'lsa o'tkazib yuboriladi.
+test-router:
+	@command -v node >/dev/null 2>&1 \
+		&& node --test tests/router.test.js \
+		|| echo "! node topilmadi — router testlari o'tkazib yuborildi"
 
 lint:
 	@command -v shellcheck >/dev/null 2>&1 \
@@ -31,7 +37,7 @@ syntax:
 	@set -e; for f in $(SCRIPTS); do echo "→ $$f"; bash -n "$$f"; done; \
 		echo "✓ Barcha skriptlar sintaktik to'g'ri."
 
-check: syntax lint test
+check: syntax lint test test-router
 
 install-dev:
 	@npm install -g bats && bats --version

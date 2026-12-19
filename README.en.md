@@ -356,6 +356,34 @@ export AIDEVIX_ICONS=nerd  # for one session (overrides the saved choice)
 
 ---
 
+## 🆓 Free coding models and the auto-router (`--models`)
+
+Aidevix ships a **coding-only** model catalogue (`config/models.conf`): Nemotron 3
+Ultra, Kimi K3.1 Pro, GLM-5.3, Qwen4, MiniMax and local Ollama (`qwen3-coder`, ...).
+Providers: OpenRouter and NVIDIA (`build.nvidia.com` free tier) keys; Ollama needs none.
+
+```bash
+aidevix --models            # soft menu: Auto (router) · models · status
+aidevix --models --list     # plain table (stdout)
+aidevix --model auto        # set without the menu (or an ID; off = clear)
+aidevix --router status     # router: active model, cooling models + time left
+```
+
+Status: `ready` (key present) · `needs key` (shows which `*_API_KEY` and where to
+get it) · `local` (Ollama running, model pulled). The first row is **Auto (router)**:
+`bin/aidevix-router.js` (Node >= 14, zero dependencies) is an OpenAI-compatible proxy
+on `127.0.0.1:4141`. On a limit/quota (429, 402, 5xx, timeout) it cools the model
+(`Retry-After` honoured, else 60s -> 120s -> ... 1h) and moves to the next free model;
+when the cooldown ends it switches back automatically. In streams, fallback happens
+only BEFORE the first byte. Keys are never logged.
+
+With a model selected, launching **Qwen Code** or **Aider** starts the router and sets
+`OPENAI_BASE_URL`/`OPENAI_API_BASE`/`OPENAI_API_KEY=aidevix-local`/`OPENAI_MODEL`
+for that launch only (your own OPENAI_* values are overridden for it). Other agents are
+left alone, and with no model selected nothing changes. After exporting new keys,
+restart the router (`--router stop` -> `start`). Your own models:
+`~/.config/ai-cli/models.conf` (same ID: yours wins).
+
 ## 🔐 Login / API keys
 
 Most AI CLIs require **login** or an **API key** before they work. Aidevix makes

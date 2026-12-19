@@ -50,6 +50,7 @@
   ],
   "scripts": {
     "test": "bats tests/",
+    "test:router": "node --test tests/router.test.js",
     "lint": "shellcheck bin/*.sh lib/*.sh config/*.conf",
     "format": "shfmt -w bin/*.sh lib/*.sh",
     "version:check": "node scripts/check-version-sync.js",

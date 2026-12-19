@@ -7,6 +7,29 @@ loyiha [Semantik versiyalash](https://semver.org/lang/uz/) (SemVer)ga amal qilad
 
 ## [Nashr qilinmagan]
 
+### Qo'shildi
+- **Bepul KODLASH modellari katalogi** — `config/models.conf` (format
+  `ID|PROVIDER|MODEL|LABEL|CONTEXT|PRIORITY|DESC`; provayderlar `#@provider`
+  qatorlarida): Nemotron 3 Ultra, Kimi K3.1 Pro, GLM-5.3, Qwen4, MiniMax,
+  Gemma 4 va lokal Ollama (`qwen3-coder`, ...). Foydalanuvchi qo'shimchasi:
+  `~/.config/ai-cli/models.conf` (bir xil ID — foydalanuvchiniki ustun).
+- **`aidevix --models`** (`aidevix models`, `-m`) — yumshoq model menyusi
+  (Avto (router) birinchi; holat: `ready` / `needs key` + env nomi va havola /
+  `local`), `--models --list` — oddiy jadval, `--model <ID|auto|off>` — menyusiz
+  o'rnatish. Tanlov `$STATE_DIR/model` da. Asosiy menyuda (model tanlanganda) tafsilotda
+  "model: ha/yo'q", status barda `aidevix:<model>`; footer'da `--models` eslatmasi.
+- **Avto-router** — `bin/aidevix-router.js` (Node >= 14, bog'liqliksiz):
+  OpenAI-mos proksi (`/v1/chat/completions` stream va oddiy, `/v1/models`,
+  `/health`, `/status`). Limit/quota/5xx/timeout bo'lsa model sovitiladi
+  (`Retry-After`/`x-ratelimit-reset*` hurmat qilinadi, aks holda 60s dan 1 soatgacha
+  ikki barobar), keyingi bepul modelga o'tiladi; sovish tugagach qaytadi. Sovish holati
+  `router-state.json` da saqlanadi; log `router.log` (hajm cheklangan, kalitsiz).
+  `aidevix --router start|stop|status|logs`.
+- Model tanlangan bo'lsa Qwen Code va Aider ishga tushganda router avtomatik yoqiladi
+  va `OPENAI_*` muhiti beriladi (Aider'ga `--model openai/<model>`).
+- Testlar: `tests/models.bats`, `tests/router.test.js` (`npm run test:router`;
+  CI va `make check`'da).
+
 ## [1.11.1] — 2026-08-02
 
 ### Tuzatildi

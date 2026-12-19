@@ -35,7 +35,7 @@ jobs:
         run: |
           set -e
           for f in bootstrap.sh install.sh uninstall.sh bin/ai-selector.sh \
-                   lib/common.sh lib/ui.sh lib/i18n.sh lib/i18n/en.sh \
+                   lib/common.sh lib/ui.sh lib/i18n.sh lib/i18n/en.sh lib/models.sh \
                    completions/aidevix.bash; do
             echo "→ $f"
             bash -n "$f"
@@ -86,6 +86,21 @@ jobs:
       - name: Testlarni ishga tushirish
         run: bats --print-output-on-failure --timing tests/
 
+  models-conf:
+    name: models.conf validatsiyasi
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Har bir model qatorida 7 maydon va noyob ID
+        run: |
+          set -e
+          grep -vE '^[[:space:]]*(#|$)' config/models.conf | awk -F'|' '
+            NF < 7 { print "::error::bad field count (" NF "): " $1; bad=1 }
+            seen[$1]++ { print "::error::duplicate ID: " $1; bad=1 }
+            END { exit bad }'
+          echo "✓ models.conf formati to'g'ri."
+
   packaging:
     name: Paketlash tekshiruvi (npm/JSON)
     runs-on: ubuntu-latest
@@ -96,8 +111,13 @@ jobs:
         with:
           node-version: "20"
 
-      - name: cli.js sintaksisi
-        run: node --check bin/cli.js
+      - name: cli.js va router sintaksisi
+        run: |
+          node --check bin/cli.js
+          node --check bin/aidevix-router.js
+
+      - name: Router testlari (node --test)
+        run: node --test tests/router.test.js
 
       - name: JSON fayllar to'g'riligi
         run: |

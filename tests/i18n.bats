@@ -91,11 +91,20 @@ setup() {
 
 @test "EN katalog: har bir tarjima qiymati bo'sh emas" {
   AIDEVIX_LANG=en load_selector
-  local k empty=0
-  for k in "${!MSG_EN[@]}"; do
-    [[ -z "${MSG_EN[$k]}" ]] && empty=$((empty + 1))
-  done
+  local k empty=0 n=0
+  if (( AIDEVIX_MODERN_BASH )); then
+    for k in "${!MSG_EN[@]}"; do
+      n=$((n + 1))
+      [[ -z "${MSG_EN[$k]}" ]] && empty=$((empty + 1))
+    done
+  else
+    for k in "${!__MSG_V[@]}"; do
+      n=$((n + 1))
+      [[ -z "${__MSG_V[$k]}" ]] && empty=$((empty + 1))
+    done
+  fi
   [ "$empty" -eq 0 ]
+  [ "$n" -gt 400 ]
 }
 
 # --- EN katalog: izoh/auth tarjimalari ------------------------------------
@@ -136,4 +145,63 @@ setup() {
   AIDEVIX_LANG="" run bash "$SELECTOR" --help
   [ "$status" -eq 0 ]
   [[ "$output" == *"USAGE:"* ]]
+}
+
+# --- bash 3.2 moslik qatlami (lib/compat.sh) -------------------------------
+@test "compat: bash 3.2 yo'li (AIDEVIX_FORCE_COMPAT) katalogni BIR XIL yuklaydi" {
+  # Zamonaviy yo'l (assotsiativ massiv) va 3.2 yo'li (parallel massivlar) bir
+  # xil kalit/qiymatlarni berishi kerak. Bash 3.2 da bu test ikkala tomonni
+  # ham compat yo'lidan o'tkazadi — baribir tarjimalarni solishtiradi.
+  run bash -c '
+    export AIDEVIX_LANG=en
+    source "$1/lib/i18n.sh"
+    keys=(); vals=()
+    if (( AIDEVIX_MODERN_BASH )); then
+      for k in "${!MSG_EN[@]}"; do keys+=("$k"); vals+=("${MSG_EN[$k]}"); done
+    else
+      keys=("${__MSG_K[@]}"); vals=("${__MSG_V[@]}")
+    fi
+    bad=0
+    export AIDEVIX_FORCE_COMPAT=1
+    source "$1/lib/i18n.sh"
+    [ "${#__MSG_K[@]}" -eq "${#keys[@]}" ] || { echo "soni: ${#__MSG_K[@]} != ${#keys[@]}"; exit 1; }
+    for i in "${!keys[@]}"; do
+      t_v out "${keys[i]}"
+      [ "$out" = "${vals[i]}" ] || { echo "farq: ${keys[i]}"; bad=1; }
+    done
+    exit $bad
+  ' _ "$PROJECT_ROOT"
+  [ "$status" -eq 0 ]
+}
+
+@test "compat: t() 3.2 yo'lida ham tarjima qiladi va noma'lum kalitni qaytaradi" {
+  AIDEVIX_FORCE_COMPAT=1 AIDEVIX_LANG=en run bash -c '
+    source "$1/lib/i18n.sh"
+    t "🧠 Anthropic'"'"'ning rasmiy Claude kod agenti"; echo
+    t "yo'"'"'q-bunday-kalit-%s" 7; echo
+  ' _ "$PROJECT_ROOT"
+  [ "${lines[0]}" = "🧠 Anthropic's official Claude coding agent" ]
+  [ "${lines[1]}" = "yo'q-bunday-kalit-7" ]
+}
+
+@test "compat: smap_set/get/has/clear" {
+  source "$PROJECT_ROOT/lib/compat.sh"
+  smap_clear T
+  smap_set T "a b" "1"; smap_set T "x" "two words"; smap_set T "a b" "3"
+  smap_get_v v T "a b"; [ "$v" = "3" ]
+  smap_get_v v T "x"; [ "$v" = "two words" ]
+  smap_get_v v T "none" "dflt"; [ "$v" = "dflt" ]
+  smap_has T "x"
+  ! smap_has T "zzz"
+  smap_set T "" "empty-key"; smap_get_v v T ""; [ "$v" = "empty-key" ]
+  smap_clear T
+  ! smap_has T "x"
+}
+
+@test "compat: lower_v ikkala yo'lda bir xil (ASCII kichik harf, emoji tegilmaydi)" {
+  source "$PROJECT_ROOT/lib/compat.sh"
+  lower_v a "Pro/MAX 🔑 API-Key"
+  [ "$a" = "pro/max 🔑 api-key" ]
+  AIDEVIX_MODERN_BASH=0 lower_v b "Pro/MAX 🔑 API-Key"
+  [ "$b" = "$a" ]
 }

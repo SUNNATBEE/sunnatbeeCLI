@@ -26,8 +26,9 @@ ROUTER_ERR_FILE="$STATE_DIR/router.err"
 MODEL_COMPAT_AGENTS="qwen aider"
 
 # Katalog massivlari (priority bo'yicha saralangan) va provayder jadvallari.
-declare -ga M_ID=() M_PROV=() M_MODEL=() M_LABEL=() M_CTX=() M_PRIO=() M_DESC=()
-declare -gA P_URL=() P_KEY=() P_SIGNUP=()
+# Provayder jadvallari (P_URL/P_KEY/P_SIGNUP) — smap_* (lib/compat.sh): bash 3.2
+# da assotsiativ massiv yo'q.
+M_ID=() M_PROV=() M_MODEL=() M_LABEL=() M_CTX=() M_PRIO=() M_DESC=()
 MODELS_LOADED=0
 OLLAMA_UP=0
 OLLAMA_TAGS=""
@@ -51,7 +52,7 @@ model_get_v() {
 models_load() {
   if (( MODELS_LOADED )); then return 0; fi
   M_ID=(); M_PROV=(); M_MODEL=(); M_LABEL=(); M_CTX=(); M_PRIO=(); M_DESC=()
-  P_URL=(); P_KEY=(); P_SIGNUP=()
+  smap_clear P_URL; smap_clear P_KEY; smap_clear P_SIGNUP
   local -a files=()
   if [[ -n "${AIDEVIX_MODELS_CONF:-}" ]]; then files=("$AIDEVIX_MODELS_CONF")
   else files=("$REPO_MODELS_CONF" "$USER_MODELS_CONF"); fi
@@ -68,7 +69,7 @@ models_load() {
         IFS='|' read -r pn pu pk ps <<<"$line"
         trim_v pn "$pn"; trim_v pu "$pu"; trim_v pk "$pk"; trim_v ps "$ps"
         [[ -n "$pn" && -n "$pu" ]] || continue
-        P_URL[$pn]="${pu%/}"; P_KEY[$pn]="$pk"; P_SIGNUP[$pn]="$ps"
+        smap_set P_URL "$pn" "${pu%/}"; smap_set P_KEY "$pn" "$pk"; smap_set P_SIGNUP "$pn" "$ps"
         continue
       fi
       [[ "$line" == '#'* ]] && continue
@@ -118,11 +119,15 @@ models_probe_ollama() {
   if (( OLLAMA_PROBED )); then return 0; fi
   OLLAMA_PROBED=1; OLLAMA_UP=0; OLLAMA_TAGS=""; OLLAMA_TAGS_UNKNOWN=0
   [[ -z "${AIDEVIX_MODELS_NO_PROBE:-}" ]] || return 0
-  local base="${P_URL[ollama]:-}" out="" rc=0 meta="" tconn
+  local base="" out="" rc=0 meta="" tconn
+  smap_get_v base P_URL ollama
   if [[ -z "$base" ]] || ! command -v curl >/dev/null 2>&1; then return 0; fi
   # Oxirgi qator: "<http_code> <time_connect>" (timeout bo'lsa ham chiqadi).
   out="$(curl -sS --noproxy '*' --connect-timeout 1 -m 4 -w $'\n%{http_code} %{time_connect}' \
-         "${base%/v1}/api/tags" 2>/dev/null)" || rc=$?
+         "${base%/v1}/api/tags" 2>/dev/null || printf '\n#rc=%s' "$?")"
+  # Chiqish kodi `$(...)` ICHIDA olinadi: bash 3.2 da `x="$(cmd)" || rc=$?` ERR
+  # tutqichini baribir ishga tushirib, skriptni yiqitardi.
+  if [[ "$out" == *$'\n#rc='* ]]; then rc="${out##*$'\n#rc='}"; out="${out%$'\n#rc='*}"; fi
   meta="${out##*$'\n'}"
   out="${out%$'\n'*}"
   tconn="${meta#* }"
@@ -138,7 +143,8 @@ models_probe_ollama() {
 # models_status_v <var> <indeks> — model holati tokeni:
 # ready | needskey | local | ollama_off | not_pulled.
 models_status_v() {
-  local __v="$1" __i="$2" __p="${M_PROV[$2]}" __kv="${P_KEY[${M_PROV[$2]}]:-}" __s="ready" __m="${M_MODEL[$2]}"
+  local __v="$1" __i="$2" __p="${M_PROV[$2]}" __kv="" __s="ready" __m="${M_MODEL[$2]}"
+  smap_get_v __kv P_KEY "$__p"
   # Ichki nomlar `__` bilan (nom orqali qaytarish tuzog'i — CLAUDE.md).
   if [[ -n "$__kv" ]]; then
     if [[ -n "${!__kv:-}" ]]; then __s="ready"; else __s="needskey"; fi
@@ -223,12 +229,13 @@ models_list() {
   done
   printf '  %s\n' "$(ui_rule $(( w - 4 )))"
   # Kalit yetishmaydigan provayderlar — qayerdan olish.
-  local p seen=" " kv
+  local p seen=" " kv sgn
   for i in "${!M_ID[@]}"; do
-    p="${M_PROV[i]}"; kv="${P_KEY[$p]:-}"
+    p="${M_PROV[i]}"; smap_get_v kv P_KEY "$p"
     [[ -n "$kv" && -z "${!kv:-}" && "$seen" != *" $p "* ]] || continue
     seen+="$p "
-    printf '  %s%s%s\n' "$UI_FAINT" "$(t "%s: %s o'rnating — kalit: %s" "$p" "$kv" "${P_SIGNUP[$p]:-}")" "$UI_R"
+    smap_get_v sgn P_SIGNUP "$p"
+    printf '  %s%s%s\n' "$UI_FAINT" "$(t "%s: %s o'rnating — kalit: %s" "$p" "$kv" "$sgn")" "$UI_R"
   done
   printf '  %s%s%s\n' "$UI_FAINT" "$(t "Tanlash: aidevix --models   ·   aidevix --model <ID|auto|off>")" "$UI_R"
 }
@@ -239,7 +246,7 @@ models_list() {
 models_frame() {
   local cur="$1" sel="$2" w="$M_W" lw i
   MODELS_OUT=()
-  MODELS_OUT+=("  ${UI_BRAND}${UI_B}${ICO[brand]} Aidevix${UI_R}  ${UI_MUTED}${M_L_TITLE}${UI_R}")
+  MODELS_OUT+=("  ${UI_BRAND}${UI_B}${ICO_brand} Aidevix${UI_R}  ${UI_MUTED}${M_L_TITLE}${UI_R}")
   MODELS_OUT+=("$M_RULE")
   MODELS_OUT+=("")
   # Tor terminalda provayder/kontekst ustunlari tushiriladi (qator o'ralmasin).
@@ -250,8 +257,8 @@ models_frame() {
   if (( lw > 34 )); then lw=34; fi
   local ptr mk lab prov ctx stx ln colr
   for i in "${!R_ID[@]}"; do
-    if (( i == cur )); then ptr="${UI_BRAND}${ICO[arrow]}${UI_R}"; else ptr=" "; fi
-    mk=" "; if [[ "${R_ID[i]}" == "$sel" ]]; then mk="${UI_OK}${ICO[ok]}${UI_R}"; fi
+    if (( i == cur )); then ptr="${UI_BRAND}${ICO_arrow}${UI_R}"; else ptr=" "; fi
+    mk=" "; if [[ "${R_ID[i]}" == "$sel" ]]; then mk="${UI_OK}${ICO_ok}${UI_R}"; fi
     ui_trunc_v lab "${R_LABEL[i]}" "$lw"
     if (( i == cur )); then ui_pad_v lab "${UI_B}${UI_TEXT}${lab}${UI_R}" "$lw"
     else                    ui_pad_v lab "${UI_TEXT}${lab}${UI_R}" "$lw"; fi
@@ -261,9 +268,9 @@ models_frame() {
       ui_pad_v ctx "${UI_MUTED}${R_CTX[i]}${UI_R}" "$cw"
     fi
     case "${R_ST[i]}" in
-      ready|local) colr="${UI_OK}${ICO[dot_on]}" ;;
-      needskey|not_pulled) colr="${UI_WARN}${ICO[dot_off]}" ;;
-      *) colr="${UI_FAINT}${ICO[dot_off]}" ;;
+      ready|local) colr="${UI_OK}${ICO_dot_on}" ;;
+      needskey|not_pulled) colr="${UI_WARN}${ICO_dot_off}" ;;
+      *) colr="${UI_FAINT}${ICO_dot_off}" ;;
     esac
     stx="${colr} ${R_STT[i]}${UI_R}"
     if (( pw > 0 )); then ln="  ${ptr} ${mk} ${lab} ${prov}${ctx} ${stx}"
@@ -299,19 +306,19 @@ models_menu() {
   t_v M_L_HINT 'Model faqat Qwen Code va Aider uchun router orqali ulanadi.'
   local _a _b _c _d
   t_v _a 'harakat'; t_v _b 'tanlash'; t_v _c 'chiqish'
-  ui_footer_str_v M_FOOT "${ICO[updown]}=${_a}" "${ICO[enter]}=${_b}" "esc=${_c}"
+  ui_footer_str_v M_FOOT "${ICO_updown}=${_a}" "${ICO_enter}=${_b}" "esc=${_c}"
 
   # Qatorlar: 0 = Auto, 1..N = katalog, N+1 = "o'chirish".
-  local i st usable lab kv seen=" " k1="" k2=""
+  local i st usable lab kv sgn seen=" " k1="" k2=""
   R_ID=("auto"); R_LABEL=(""); R_PROV=("router"); R_CTX=("-"); R_STT=(""); R_D1=(""); R_D2=("")
   R_SIGNUP=(""); R_MODEL=(""); R_ST=("ready"); R_DESC=("")
-  t_v 'R_LABEL[0]' 'Avto (router)'
+  t_v __tv 'Avto (router)'; R_LABEL[0]="$__tv"
   models_usable_count_v usable
   if (( usable > 0 )); then R_ST[0]="ready"; else R_ST[0]="needskey"; fi
-  t_v 'R_DESC[0]' "Tavsiya: limit tugasa keyingi bepul modelga avtomatik o'tadi (%s ta tayyor)" "$usable"
+  t_v __tv "Tavsiya: limit tugasa keyingi bepul modelga avtomatik o'tadi (%s ta tayyor)" "$usable"; R_DESC[0]="$__tv"
   # Auto: kerakli kalitlar (katalog tartibida, takrorsiz) — HAR BIRI alohida export qatori.
   for i in "${!M_ID[@]}"; do
-    kv="${P_KEY[${M_PROV[i]}]:-}"
+    smap_get_v kv P_KEY "${M_PROV[i]}"
     if [[ -n "$kv" && "$seen" != *" $kv "* ]]; then
       seen+="$kv "
       if [[ -z "$k1" ]]; then k1="$kv"; elif [[ -z "$k2" ]]; then k2="$kv"; fi
@@ -324,22 +331,22 @@ models_menu() {
   for i in "${!M_ID[@]}"; do
     models_status_v st "$i"
     models_label_v lab "${M_LABEL[i]}"
-    kv="${P_KEY[${M_PROV[i]}]:-}"
+    smap_get_v kv P_KEY "${M_PROV[i]}"; smap_get_v sgn P_SIGNUP "${M_PROV[i]}"
     R_ID+=("${M_ID[i]}"); R_LABEL+=("$lab"); R_PROV+=("${M_PROV[i]}"); R_CTX+=("${M_CTX[i]}")
-    R_SIGNUP+=("${P_SIGNUP[${M_PROV[i]}]:-}")
+    R_SIGNUP+=("$sgn")
     R_MODEL+=("${M_MODEL[i]}"); R_ST+=("$st"); R_DESC+=("${M_DESC[i]}")
     k1=""; k2=""
     case "$st" in
-      needskey)   k1="export ${kv}=..."; k2="${P_SIGNUP[${M_PROV[i]}]:-}" ;;
-      ollama_off) k1="ollama serve"; k2="${P_SIGNUP[${M_PROV[i]}]:-}" ;;
+      needskey)   k1="export ${kv}=..."; k2="$sgn" ;;
+      ollama_off) k1="ollama serve"; k2="$sgn" ;;
       not_pulled) k1="ollama pull ${M_MODEL[i]}" ;;
     esac
     R_D1+=("$k1"); R_D2+=("$k2")
   done
   R_ID+=("off"); R_PROV+=("-"); R_CTX+=("-"); R_SIGNUP+=(""); R_MODEL+=(""); R_ST+=("ready"); R_D1+=(""); R_D2+=("")
-  R_LABEL+=(""); t_v "R_LABEL[$(( ${#R_ID[@]} - 1 ))]" "O'chirish (agent o'z modeli)"
-  R_DESC+=(""); t_v "R_DESC[$(( ${#R_ID[@]} - 1 ))]" "Router ishlatilmaydi — agentlar avvalgidek o'z sozlamasi bilan ishlaydi."
-  for i in "${!R_ID[@]}"; do models_status_text_v "R_STT[$i]" "${R_ST[i]}"; done
+  t_v __tv "O'chirish (agent o'z modeli)"; R_LABEL+=("$__tv")
+  t_v __tv "Router ishlatilmaydi — agentlar avvalgidek o'z sozlamasi bilan ishlaydi."; R_DESC+=("$__tv")
+  for i in "${!R_ID[@]}"; do models_status_text_v __tv "${R_ST[i]}"; R_STT[i]="$__tv"; done
 
   local n=${#R_ID[@]} cur=0
   for i in "${!R_ID[@]}"; do
@@ -373,7 +380,7 @@ models_menu_numbers() {
     printf '  %s%3d%s  %-26s %-11s %s\n' "$UI_FAINT" $(( i + 1 )) "$UI_R" "${R_LABEL[i]}" "${R_PROV[i]}" "${R_STT[i]}" >&2
   done
   printf '  %s\n' "$(ui_rule $(( w - 4 )))" >&2
-  printf '  %s ' "$(t 'Raqam kiriting (1-%s, ENTER=bekor)' "$n") ${ICO[arrow]}" >&2
+  printf '  %s ' "$(t 'Raqam kiriting (1-%s, ENTER=bekor)' "$n") ${ICO_arrow}" >&2
   IFS= read -r ans || ans=""
   [[ -n "$ans" ]] || return 0
   if ! [[ "$ans" =~ ^[0-9]+$ ]] || (( ans < 1 || ans > n )); then

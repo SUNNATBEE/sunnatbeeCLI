@@ -94,7 +94,7 @@ setup() {
   [[ "$first" == *"Charlie"* ]]
   # Belgi POG'ONAGA bog'liq: unicode'da '↩', ascii'da '<'. Testlar LC_ALL=C
   # bilan (ya'ni ascii) ishlagani uchun belgini ICO jadvalidan olamiz.
-  [[ "$first" == *"${ICO[last]}"* ]]
+  [[ "$first" == *"${ICO_last}"* ]]
 }
 
 @test "build_menu: statistikasiz config tartibini saqlaydi (barqaror)" {

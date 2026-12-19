@@ -95,12 +95,12 @@ unset __common_ui
 # --- Log funksiyalari (barchasi stderr'ga yozadi) -------------------------
 # Belgilar ikonka pog'onasidan (nerd/unicode/ascii), ranglar semantik
 # tokenlardan keladi — butun interfeysda bir xil "til".
-log_info()    { printf '  %s%s%s %s\n' "$UI_INFO" "${ICO[info]:-i}" "$UI_R" "$*" >&2; }
-log_warn()    { printf '  %s%s%s %s\n' "$UI_WARN" "${ICO[warn]:-!}" "$UI_R" "$*" >&2; }
-log_error()   { printf '  %s%s%s %s\n' "$UI_ERR"  "${ICO[err]:-x}"  "$UI_R" "$*" >&2; }
-log_success() { printf '  %s%s%s %s\n' "$UI_OK"   "${ICO[ok]:-+}"   "$UI_R" "$*" >&2; }
+log_info()    { printf '  %s%s%s %s\n' "$UI_INFO" "${ICO_info:-i}" "$UI_R" "$*" >&2; }
+log_warn()    { printf '  %s%s%s %s\n' "$UI_WARN" "${ICO_warn:-!}" "$UI_R" "$*" >&2; }
+log_error()   { printf '  %s%s%s %s\n' "$UI_ERR"  "${ICO_err:-x}"  "$UI_R" "$*" >&2; }
+log_success() { printf '  %s%s%s %s\n' "$UI_OK"   "${ICO_ok:-+}"   "$UI_R" "$*" >&2; }
 # log_step — ko'p bosqichli amallarda joriy qadam (so'nik, diqqat tortmaydi).
-log_step()    { printf '  %s%s %s%s\n' "$UI_MUTED" "${ICO[bullet]:--}" "$*" "$UI_R" >&2; }
+log_step()    { printf '  %s%s %s%s\n' "$UI_MUTED" "${ICO_bullet:--}" "$*" "$UI_R" >&2; }
 
 # die <exit_code> <message...>
 #   Xato xabarini chiqaradi va skriptni berilgan exit-code bilan to'xtatadi.
@@ -322,7 +322,7 @@ spin_run() {
   SPIN_LOG="$(mktemp)"
 
   if [[ "${AI_ANIM:-0}" -ne 1 ]]; then
-    printf '  %s%s%s %s\n' "$UI_MUTED" "${ICO[bullet]:--}" "$UI_R" "$msg" >&2
+    printf '  %s%s%s %s\n' "$UI_MUTED" "${ICO_bullet:--}" "$UI_R" "$msg" >&2
     bash -c "$cmd" 2>&1 | tee "$SPIN_LOG" >&2
     return "${PIPESTATUS[0]}"
   fi
@@ -347,10 +347,10 @@ spin_run() {
 
   if [[ "$rc" -eq 0 ]]; then
     printf '\r  %s%s%s %s  %s%ss%s\033[K\n' \
-      "$UI_OK" "${ICO[ok]:-+}" "$UI_R" "$msg" "$UI_FAINT" "$el" "$UI_R" >&2
+      "$UI_OK" "${ICO_ok:-+}" "$UI_R" "$msg" "$UI_FAINT" "$el" "$UI_R" >&2
   else
     printf '\r  %s%s%s %s  %s%ss%s\033[K\n' \
-      "$UI_ERR" "${ICO[err]:-x}" "$UI_R" "$msg" "$UI_FAINT" "$el" "$UI_R" >&2
+      "$UI_ERR" "${ICO_err:-x}" "$UI_R" "$msg" "$UI_FAINT" "$el" "$UI_R" >&2
   fi
   return "$rc"
 }
@@ -362,7 +362,7 @@ spin_run() {
 ui_launch() {
   local name="${1:-}"
   printf '\n  %s%s%s  %s%s%s  %s%s%s\n\n' \
-    "$UI_BRAND" "${ICO[rocket]:->}" "$UI_R" \
+    "$UI_BRAND" "${ICO_rocket:->}" "$UI_R" \
     "$UI_B" "$name" "$UI_R" \
     "$UI_MUTED" "$(t 'ishga tushirilmoqda')" "$UI_R" >&2
 }
@@ -376,7 +376,7 @@ UI_SPIN_PID=""
 ui_spin_start() {
   local msg="${1:-}"
   if [[ "${AI_ANIM:-0}" -ne 1 ]]; then
-    printf '  %s%s %s%s\n' "$UI_MUTED" "${ICO[bullet]:--}" "$msg" "$UI_R" >&2
+    printf '  %s%s %s%s\n' "$UI_MUTED" "${ICO_bullet:--}" "$msg" "$UI_R" >&2
     return 0
   fi
   local frames; frames="$(ui_frames)"

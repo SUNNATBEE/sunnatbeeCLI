@@ -21,13 +21,14 @@ setup() {
 # --- Ikonka pog'onalari ---------------------------------------------------
 
 @test "ikonkalar: uchala pog'ona ham to'liq to'plam beradi" {
-  local tier k
+  local tier k icon_var
   for tier in nerd unicode ascii; do
     ui_icons_set "$tier"
     [ "$UI_ICON_TIER" = "$tier" ]
     for k in ok miss dot_on dot_off info warn err ai search arrow enter \
              key globe card free star last sep line bullet; do
-      [ -n "${ICO[$k]:-}" ] || {
+      icon_var="ICO_$k"
+      [ -n "${!icon_var:-}" ] || {
         echo "pog'ona=$tier da '$k' ikonkasi bo'sh"; return 1
       }
     done
@@ -39,8 +40,8 @@ setup() {
   # ko'p baytli belgi buziladi, shuning uchun sof ASCII bo'lishi shart.
   ui_icons_set ascii
   local k v
-  for k in "${!ICO[@]}"; do
-    v="${ICO[$k]}"
+  for k in $(compgen -A variable ICO_); do
+    v="${!k}"
     [[ "$v" =~ ^[[:print:]]+$ ]] || { echo "ascii emas: $k=$v"; return 1; }
     # Har bir belgi 1 bayt = 1 ustun bo'lsin (enter '<-' — istisno, 2 ta ASCII).
     [ "${#v}" -le 2 ] || { echo "juda uzun: $k=$v"; return 1; }
@@ -134,7 +135,7 @@ setup() {
   [ "$out" = "Anthropic agenti" ]
 }
 
-@test "ui_deemoji_v: satr boshidagi otступni SAQLAYDI" {
+@test "ui_deemoji_v: satr boshidagi chekinishni SAQLAYDI" {
   # Notice ichidagi buyruq qatorlari otступ bilan ajratiladi — uni yo'qotish
   # maketni buzardi (regressiya testi).
   local out

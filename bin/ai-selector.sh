@@ -452,11 +452,11 @@ trim_v() {
 #   none    — talab ko'rsatilmagan
 # Emoji ham, matn ham (uz/en) tushuniladi — user configlari buzilmaydi.
 # Tartib MUHIM: 🆓 bepul tier boshqa belgilar bilan birga kelsa ham ustun.
-# classify_auth_v <var> <auth> — fork'siz variant (${a,,} bash 4 bilan).
+# classify_auth_v <var> <auth> — fork'siz variant (lower_v — lib/compat.sh).
 classify_auth_v() {
   local __v="$1" __a="$2" __l __r='none'
   if [[ -z "$__a" ]]; then printf -v "$__v" '%s' 'none'; return 0; fi
-  __l="${__a,,}"
+  lower_v __l "$__a"
   case "$__a$__l" in
     *🆓*|*bepul*|*free*)                          __r='free' ;;
     *🌐*|*login*|*brauzer*|*browser*)             __r='browser' ;;
@@ -470,11 +470,11 @@ classify_auth() { local r; classify_auth_v r "$1"; printf '%s' "$r"; }
 # auth_icon <sinf> — auth sinfiga mos ikonka + rang (satr QAYTARADI).
 auth_icon() {
   case "$1" in
-    free)    printf '%s%s%s' "$UI_OK"    "${ICO[free]}"    "$UI_R" ;;
-    browser) printf '%s%s%s' "$UI_INFO"  "${ICO[globe]}"   "$UI_R" ;;
-    key)     printf '%s%s%s' "$UI_WARN"  "${ICO[key]}"     "$UI_R" ;;
-    paid)    printf '%s%s%s' "$UI_AI"    "${ICO[card]}"    "$UI_R" ;;
-    *)       printf '%s%s%s' "$UI_FAINT" "${ICO[bullet]}"  "$UI_R" ;;
+    free)    printf '%s%s%s' "$UI_OK"    "${ICO_free}"    "$UI_R" ;;
+    browser) printf '%s%s%s' "$UI_INFO"  "${ICO_globe}"   "$UI_R" ;;
+    key)     printf '%s%s%s' "$UI_WARN"  "${ICO_key}"     "$UI_R" ;;
+    paid)    printf '%s%s%s' "$UI_AI"    "${ICO_card}"    "$UI_R" ;;
+    *)       printf '%s%s%s' "$UI_FAINT" "${ICO_bullet}"  "$UI_R" ;;
   esac
 }
 
@@ -494,7 +494,7 @@ auth_label() {
 # detect_provider_v <var> <binary> <install> <url> — fork'siz variant.
 detect_provider_v() {
   local __v="$1" __s="${4} ${3} ${2}"
-  __s="${__s,,}"
+  lower_v __s "$__s"
   # TARTIB MUHIM: ko'p agentlarning havolasi github.com'da turadi, shuning
   # uchun umumiy `*github*` naqshi ENG OXIRIDA tekshiriladi — aks holda
   # Qwen/Crush kabi agentlar "github" deb belgilanib qolardi.
@@ -664,14 +664,14 @@ choose_language() {
 
   {
     printf '\n  %s%s%s Til tanlang  /  Choose your language%s\n' \
-      "$UI_B" "$UI_BRAND" "${ICO[brand]}" "$UI_R"
+      "$UI_B" "$UI_BRAND" "${ICO_brand}" "$UI_R"
     printf '  %s\n\n' "$(ui_rule 40)"
     printf '    %s%s1%s  English\n'    "$UI_B" "$UI_TEXT" "$UI_R"
     printf '    %s%s2%s  Oʻzbekcha\n\n' "$UI_B" "$UI_TEXT" "$UI_R"
   } >/dev/tty
   local ans=""
   trap - ERR
-  printf '  %s%s%s %s1/2%s ' "$UI_FAINT" "${ICO[arrow]}" "$UI_R" "$UI_MUTED" "$UI_R" >/dev/tty
+  printf '  %s%s%s %s1/2%s ' "$UI_FAINT" "${ICO_arrow}" "$UI_R" "$UI_MUTED" "$UI_R" >/dev/tty
   IFS= read -r ans </dev/tty || ans=""
   trap 'crash "$BASH_COMMAND" "$LINENO"' ERR
 
@@ -721,8 +721,8 @@ icons_cmd() {
       log_info "$(t 'Ikonka uslubi: %s' "${UI_ICON_TIER:-unicode}")"
       # Namuna — foydalanuvchi belgilar TO'G'RI ko'rinayotganini o'zi ko'rsin.
       printf '  %s%s %s %s %s %s %s %s%s\n' "$UI_MUTED" \
-        "${ICO[dot_on]}" "${ICO[dot_off]}" "${ICO[key]}" "${ICO[globe]}" \
-        "${ICO[card]}" "${ICO[free]}" "${ICO[star]}" "$UI_R" >&2
+        "${ICO_dot_on}" "${ICO_dot_off}" "${ICO_key}" "${ICO_globe}" \
+        "${ICO_card}" "${ICO_free}" "${ICO_star}" "$UI_R" >&2
       # Bu maslahat FAQAT nerd pog'onasida ma'noga ega — unicode/ascii
       # belgilari har qanday shriftda chiziladi.
       if [[ "${UI_ICON_TIER:-}" == "nerd" ]]; then
@@ -1107,10 +1107,10 @@ list_agents() {
   detail_init
   local B_ON B_OFF
   B_ON="$(ui_badge ok "$(t "o'rnatilgan")")"
-  B_OFF="${UI_FAINT}${ICO[dot_off]} $(t "yo'q")${UI_R}"
+  B_OFF="${UI_FAINT}${ICO_dot_off} $(t "yo'q")${UI_R}"
 
   local name desc binary command install category status auth url authclass provider count
-  local badge used cname cbadge ccat cdesc
+  local badge used cname cbadge ccat cdesc cico
   while IFS=$'\037' read -r name desc binary command install category status auth url authclass provider count; do
     if [[ "$status" == "installed" ]]; then badge="$B_ON"; else badge="$B_OFF"; fi
     used=""; [[ "${count:-0}" =~ ^[0-9]+$ ]] && (( count > 0 )) && used="${count}×"
@@ -1120,8 +1120,9 @@ list_agents() {
     ui_pad_v cbadge "$badge" 14
     ui_pad_v ccat   "${UI_MUTED}${category}${UI_R}" 10
     ui_trunc_v cdesc "$desc" "$dw"
+    smap_get_v cico AUTH_ICO "$authclass"
     printf '  %s %s %s %s %s%5s%s   %s%s%s\n' \
-      "$cname" "$cbadge" "$ccat" "${AUTH_ICO[$authclass]:-}" \
+      "$cname" "$cbadge" "$ccat" "$cico" \
       "$UI_FAINT" "$used" "$UI_R" \
       "$UI_MUTED" "$cdesc" "$UI_R"
   done < <(
@@ -1148,7 +1149,7 @@ list_agents() {
 # Sof bash, fork YO'Q: bu funksiya klavish tsiklida har siljishda chaqiriladi.
 #   detail_lines <name> <desc> <binary> <cmd> <install> <cat> <status>
 #                <auth> <url> <authclass> <provider> <eni>
-declare -ga DETAIL=()
+DETAIL=()
 # DETAIL_SEC — oxirgi BO'LIM SARLAVHASI ("o'rnatish") indeksi, yo'q bo'lsa -1.
 # Panel balandligi yetmay tanasi kesilib qolsa, sarlavhani ham olib tashlash
 # uchun kerak (qarang detail_clip) — yolg'iz sarlavha ma'nosiz ko'rinadi.
@@ -1159,7 +1160,7 @@ DETAIL_SEC=-1
 # klavish tsiklida ishlagani uchun ular OLDINDAN hisoblanadi va shu global
 # jadvallarda saqlanadi. detail_init() menyu ochilishidan oldin bir marta
 # chaqiriladi (idempotent).
-declare -gA AUTH_ICO=() AUTH_LBL=()   # `-g` — qarang lib/i18n.sh dagi izoh
+# AUTH_ICO / AUTH_LBL — smap jadvallari (lib/compat.sh): bash 3.2 da assotsiativ massiv yo'q.
 DL_L_CMD="" DL_L_CAT="" DL_L_PROV="" DL_L_LOGIN="" DL_L_URL=""
 DL_L_INSTALL="" DL_BADGE_ON="" DL_BADGE_OFF="" DL_READY=""
 DL_L_MODEL="" DL_YES="" DL_NO=""
@@ -1167,8 +1168,8 @@ detail_init() {
   [[ -z "$DL_READY" ]] || return 0
   local c
   for c in free browser key paid none; do
-    AUTH_ICO[$c]="$(auth_icon "$c")"
-    AUTH_LBL[$c]="$(auth_label "$c")"
+    smap_set AUTH_ICO "$c" "$(auth_icon "$c")"
+    smap_set AUTH_LBL "$c" "$(auth_label "$c")"
   done
   DL_L_CMD="$(t 'buyruq')"
   DL_L_CAT="$(t 'guruh')"
@@ -1180,7 +1181,7 @@ detail_init() {
   DL_YES="$(t 'ha')"
   DL_NO="$(t "yo'q")"
   DL_BADGE_ON="$(ui_badge ok "$(t "o'rnatilgan")")"
-  DL_BADGE_OFF="${UI_FAINT}${ICO[dot_off]} $(t "o'rnatilmagan")${UI_R}"
+  DL_BADGE_OFF="${UI_FAINT}${ICO_dot_off} $(t "o'rnatilmagan")${UI_R}"
   DL_READY=1
 }
 
@@ -1214,8 +1215,10 @@ detail_lines() {
   ui_kv_v kv "$DL_L_CAT" "${UI_TEXT}${tmp}${UI_R}"; DETAIL+=("$kv")
   ui_trunc_v tmp "$provider" $(( iw - 11 ))
   ui_kv_v kv "$DL_L_PROV" "${UI_TEXT}${tmp}${UI_R}"; DETAIL+=("$kv")
-  ui_trunc_v tmp "${AUTH_LBL[$authclass]:-—}" $(( iw - 13 ))
-  ui_kv_v kv "$DL_L_LOGIN" "${AUTH_ICO[$authclass]:-} ${UI_TEXT}${tmp}${UI_R}"; DETAIL+=("$kv")
+  smap_get_v __al AUTH_LBL "$authclass" "—"
+  smap_get_v __ai AUTH_ICO "$authclass"
+  ui_trunc_v tmp "$__al" $(( iw - 13 ))
+  ui_kv_v kv "$DL_L_LOGIN" "${__ai} ${UI_TEXT}${tmp}${UI_R}"; DETAIL+=("$kv")
   if [[ -n "$url" ]]; then
     ui_trunc_v tmp "$url" $(( iw - 11 ))
     ui_kv_v kv "$DL_L_URL" "${UI_INFO}${tmp}${UI_R}"; DETAIL+=("$kv")
@@ -1294,8 +1297,8 @@ build_menu() {
   local ell='…'; [[ "${UI_ICON_TIER:-unicode}" == "ascii" ]] && ell='..'
   awk -F'\t' -v sf="$statsfile" -v gf="$globalfile" -v tops=" $TOP_AGENTS " \
             -v last="$lastname" -v descw="$descw" -v ell="$ell" \
-            -v i_on="${ICO[dot_on]}" -v i_off="${ICO[dot_off]}" \
-            -v i_last="${ICO[last]}" \
+            -v i_on="${ICO_dot_on}" -v i_off="${ICO_dot_off}" \
+            -v i_last="${ICO_last}" \
             -v c_ok="${UI_OK:-}" -v c_faint="${UI_FAINT:-}" -v c_muted="${UI_MUTED:-}" \
             -v c_text="${UI_TEXT:-}" -v c_ai="${UI_AI:-}" \
             -v z="${UI_R:-}" -v b="${UI_B:-}" '
@@ -1367,15 +1370,15 @@ select_with_fzf() {
     --ansi
     --delimiter='\t'
     --with-nth=1
-    --prompt="$(printf '%s ' "${ICO[search]}")"
-    --pointer="${ICO[arrow]}"
-    --marker="${ICO[ok]}"
+    --prompt="$(printf '%s ' "${ICO_search}")"
+    --pointer="${ICO_arrow}"
+    --marker="${ICO_ok}"
     --height=~92%
     --layout=reverse
     --margin='1,2'
     --info=inline
     --color='fg:-1,bg:-1,hl:141,fg+:252,bg+:236,hl+:141,info:240,prompt:141,pointer:141,marker:114,header:245,border:240'
-    --header="$(printf '%s Aidevix\n%s' "${ICO[brand]}" "$(ui_rule 46)")"
+    --header="$(printf '%s Aidevix\n%s' "${ICO_brand}" "$(ui_rule 46)")"
   )
   # Eski fzf `--border=<qiymat>` ni tanimasligi mumkin — flag umuman
   # berilmasa standart holat (ramkasiz) ishlaydi, ya'ni zaxira yo'l kerak emas.
@@ -1440,7 +1443,7 @@ select_with_numbers() {
   done
   printf '  %s\n' "$(ui_rule $(( w - 4 )))" >&2
 
-  local choice="" prompt; prompt="  $(t 'Raqam kiriting (1-%s, ESC=bekor)' "${#names[@]}") ${ICO[arrow]} "
+  local choice="" prompt; prompt="  $(t 'Raqam kiriting (1-%s, ESC=bekor)' "${#names[@]}") ${ICO_arrow} "
   trap - ERR
   if { : >/dev/tty; } 2>/dev/null; then
     printf '%s' "$prompt" >/dev/tty
@@ -1569,7 +1572,7 @@ select_with_arrows() {
   local S_KEY_SET S_KEY_UNSET S_DASH AGENT_COUNT S_VER S_LAT
   S_PROMPT="$(t 'qidirish')"
   S_NOMATCH="${UI_MUTED}$(t "Moslik yo'q — Backspace bilan qidiruvni tahrirlang.")${UI_R}"
-  S_SEP="${UI_FAINT}${ICO[sep]}${UI_R}"
+  S_SEP="${UI_FAINT}${ICO_sep}${UI_R}"
   S_RULE="$(ui_rule $(( tw - 4 )))"
   S_KEY_SET="$(t 'kalit bor')"
   S_KEY_UNSET="$(t 'kalit yo'\''q')"
@@ -1577,7 +1580,7 @@ select_with_arrows() {
   # Strelkalar ham POG'ONADAN olinadi: ascii terminalda '↑↓' o'rniga '^v'
   # chiqadi (ilgari bu yerda literal unicode turardi va ascii pog'onasida
   # buzuq belgi bo'lib ko'rinardi).
-  ui_footer_str_v S_FOOT "${ICO[updown]}=$(t 'harakat')" "${ICO[enter]}=$(t 'ishga tushirish')" \
+  ui_footer_str_v S_FOOT "${ICO_updown}=$(t 'harakat')" "${ICO_enter}=$(t 'ishga tushirish')" \
                          "a-z=$(t 'qidirish')" "esc=$(t 'chiqish')" \
                          "--models=$(t 'modellar')"
 
@@ -1593,13 +1596,13 @@ select_with_arrows() {
 
   # Provayder → muhit o'zgaruvchisi jadvallari. `$(provider_model_var ...)`
   # klavish tsiklida fork bo'lardi — shuning uchun oldindan jadvalga olamiz.
-  local -A PROV_MV=() PROV_KV=()
+  smap_clear PROV_MV; smap_clear PROV_KV
   local _p
   for _k in "${!r_prov[@]}"; do
     _p="${r_prov[_k]}"
-    [[ -n "$_p" && -z "${PROV_MV[$_p]+x}" ]] || continue
-    PROV_MV[$_p]="$(provider_model_var "$_p")"
-    PROV_KV[$_p]="$(provider_key_var "$_p")"
+    [[ -n "$_p" ]] && ! smap_has PROV_MV "$_p" || continue
+    smap_set PROV_MV "$_p" "$(provider_model_var "$_p")"
+    smap_set PROV_KV "$_p" "$(provider_key_var "$_p")"
   done
 
   # ================= CHAP USTUN QATORLARINI OLDINDAN QURISH ================
@@ -1608,11 +1611,11 @@ select_with_arrows() {
   # qatorlarni shu yerda quramiz: holat + nom + meta. Hammasi BIR MARTA.
   local -a lrow=()
   if (( two_col )); then
-    local -A ucnt=()
+    smap_clear UCNT
     local _c _n
     if [[ -r "$STATS_FILE" ]]; then
       while IFS=$'\t' read -r _c _n; do
-        [[ -n "$_n" ]] && ucnt["$_n"]="$_c"
+        [[ -n "$_n" ]] && smap_set UCNT "$_n" "$_c"
       done <"$STATS_FILE"
     fi
     local lastn; lastn="$(read_last)"
@@ -1622,9 +1625,9 @@ select_with_arrows() {
       jj="${rowof[ii]:--1}"
       nm="${names[ii]}"
       if (( jj >= 0 )) && [[ "${r_st[jj]}" == "installed" ]]; then
-        ic="${UI_OK}${ICO[dot_on]}${UI_R}"
+        ic="${UI_OK}${ICO_dot_on}${UI_R}"
       else
-        ic="${UI_FAINT}${ICO[dot_off]}${UI_R}"
+        ic="${UI_FAINT}${ICO_dot_off}${UI_R}"
       fi
       # Meta zonasi — FAQAT foydalanuvchiga xos ma'lumot: "oxirgi ishlatilgan"
       # va ishlatish sanog'i. "Top/mashhur" yulduzchasi ATAYLAB yo'q: ro'yxat
@@ -1632,9 +1635,9 @@ select_with_arrows() {
       # TAKRORLAydi — va ro'yxatning yarmida turib shovqin hosil qilardi.
       meta=""
       if [[ -n "$lastn" && "$nm" == "$lastn" ]]; then
-        meta="${UI_AI}${ICO[last]}${UI_R}"
+        meta="${UI_AI}${ICO_last}${UI_R}"
       fi
-      cnt2="${ucnt[$nm]:-0}"
+      smap_get_v cnt2 UCNT "$nm" 0
       [[ "$cnt2" =~ ^[0-9]+$ ]] || cnt2=0
       (( cnt2 > 0 )) && meta="${meta} ${UI_FAINT}${cnt2}×${UI_R}"
       ui_trunc_v nmp "$nm" "$nw"
@@ -1648,11 +1651,11 @@ select_with_arrows() {
   local -a vis=()
 
   # _af — joriy filtrga mos indekslar ro'yxatini (vis) quradi.
-  # Kichik harfga o'tkazish SOF BASH (${q,,}) — ilgari `printf | tr` edi,
+  # Kichik harfga o'tkazish SOF BASH (lower_v) — ilgari `printf | tr` edi,
   # ya'ni har bosilgan harfda IKKI fork.
   _af() {
     vis=(); local q ii
-    q="${query,,}"
+    lower_v q "$query"
     for ii in "${!names[@]}"; do
       if [[ -z "$q" ]]; then vis+=("$ii"); continue; fi
       case "${hay[ii]}" in *"$q"*) vis+=("$ii") ;; esac
@@ -1689,17 +1692,17 @@ select_with_arrows() {
     (( dj >= 0 )) && prov="${r_prov[dj]}"
 
     if [[ -n "$prov" ]]; then
-      f_prov="${UI_AI}${ICO[ai]} ${prov}${UI_R}"
-      mv="${PROV_MV[$prov]:-}"
+      f_prov="${UI_AI}${ICO_ai} ${prov}${UI_R}"
+      smap_get_v mv PROV_MV "$prov"
       [[ -n "$mv" ]] && model="${!mv:-}"
       if [[ -n "$AIDEVIX_SEL_MODEL" ]] && model_agent_compat "${r_bin[dj]}"; then
-        f_model="${UI_AI}${ICO[ai]} aidevix:${AIDEVIX_SEL_MODEL}${UI_R}"
+        f_model="${UI_AI}${ICO_ai} aidevix:${AIDEVIX_SEL_MODEL}${UI_R}"
       elif [[ -n "$model" ]]; then f_model="${UI_TEXT}${model}${UI_R}"
       else                       f_model="${UI_FAINT}${S_DASH}${UI_R}"; fi
-      kv="${PROV_KV[$prov]:-}"
+      smap_get_v kv PROV_KV "$prov"
       if [[ -n "$kv" ]]; then
-        if [[ -n "${!kv:-}" ]]; then f_key="${UI_OK}${ICO[dot_on]} ${S_KEY_SET}${UI_R}"
-        else                         f_key="${UI_FAINT}${ICO[dot_off]} ${S_KEY_UNSET}${UI_R}"; fi
+        if [[ -n "${!kv:-}" ]]; then f_key="${UI_OK}${ICO_dot_on} ${S_KEY_SET}${UI_R}"
+        else                         f_key="${UI_FAINT}${ICO_dot_off} ${S_KEY_UNSET}${UI_R}"; fi
       fi
     fi
     ui_statusbar_str_v S_STATUS "$f_prov" "$f_model" "$f_key" \
@@ -1717,13 +1720,13 @@ select_with_arrows() {
     local -a out=()
 
     # --- Sarlavha + qidiruv qatori ---
-    out+=("  ${UI_BRAND}${UI_B}${ICO[brand]} Aidevix${UI_R}")
+    out+=("  ${UI_BRAND}${UI_B}${ICO_brand} Aidevix${UI_R}")
     out+=("  ${S_RULE}")
     local qline
     if [[ -n "$query" ]]; then
-      qline="  ${UI_BRAND}${ICO[search]}${UI_R} ${UI_TEXT}${query}${UI_R}${UI_BRAND}_${UI_R}"
+      qline="  ${UI_BRAND}${ICO_search}${UI_R} ${UI_TEXT}${query}${UI_R}${UI_BRAND}_${UI_R}"
     else
-      qline="  ${UI_FAINT}${ICO[search]} ${S_PROMPT}${UI_R}"
+      qline="  ${UI_FAINT}${ICO_search} ${S_PROMPT}${UI_R}"
     fi
     if (( nvis > 0 )); then qline="${qline}   ${UI_FAINT}$((cur+1))/${nvis}${UI_R}"
     else                    qline="${qline}   ${UI_FAINT}0/${total}${UI_R}"; fi
@@ -1754,15 +1757,15 @@ select_with_arrows() {
         vi=$(( topv + r ))
         if (( r < page && vi < nvis )); then
           oi=${vis[vi]}
-          if (( vi == cur )); then left="${UI_BRAND}${ICO[arrow]}${UI_R} ${lrow[oi]}"
+          if (( vi == cur )); then left="${UI_BRAND}${ICO_arrow}${UI_R} ${lrow[oi]}"
           else                     left="  ${lrow[oi]}"; fi
         elif (( r == 0 && nvis == 0 )); then
           left="  ${S_NOMATCH}"
         fi
         sb=' '
         if (( sb_h > 0 && r < page )); then
-          if (( r >= sb_o && r < sb_o + sb_h )); then sb="${UI_BRAND}${ICO[sb_thumb]}${UI_R}"
-          else                                        sb="${UI_FAINT}${ICO[sb_track]}${UI_R}"; fi
+          if (( r >= sb_o && r < sb_o + sb_h )); then sb="${UI_BRAND}${ICO_sb_thumb}${UI_R}"
+          else                                        sb="${UI_FAINT}${ICO_sb_track}${UI_R}"; fi
         fi
         ui_pad_v lpad "$left" "$lw"
         right="${DETAIL[r]:-}"
@@ -1772,15 +1775,15 @@ select_with_arrows() {
       for (( r = 0; r < page; r++ )); do
         sb=' '
         if (( sb_h > 0 )); then
-          if (( r >= sb_o && r < sb_o + sb_h )); then sb="${UI_BRAND}${ICO[sb_thumb]}${UI_R}"
-          else                                        sb="${UI_FAINT}${ICO[sb_track]}${UI_R}"; fi
+          if (( r >= sb_o && r < sb_o + sb_h )); then sb="${UI_BRAND}${ICO_sb_thumb}${UI_R}"
+          else                                        sb="${UI_FAINT}${ICO_sb_track}${UI_R}"; fi
         fi
         vi=$(( topv + r ))
         if (( vi < nvis )); then
           oi=${vis[vi]}
           # Skroll ustuni ENG CHAPDA — qatorlar eni O'ZGARMAYDI (bo'sh joyning
           # o'rniga chiziladi), ya'ni tor terminalda ham qator o'ralib ketmaydi.
-          if (( vi == cur )); then out+=("${sb} ${UI_BRAND}${ICO[arrow]}${UI_R} ${displays[oi]}")
+          if (( vi == cur )); then out+=("${sb} ${UI_BRAND}${ICO_arrow}${UI_R} ${displays[oi]}")
           else                     out+=("${sb}   ${displays[oi]}"); fi
         elif (( r == 0 && nvis == 0 )); then
           out+=("  ${S_NOMATCH}")
@@ -2476,10 +2479,10 @@ doctor() {
   d_row() {
     local kind="$1" label="$2" value="${3:-}" ic c
     case "$kind" in
-      ok)   c="$UI_OK";    ic="${ICO[dot_on]}"  ;;
-      warn) c="$UI_WARN";  ic="${ICO[warn]}"    ;;
-      err)  c="$UI_ERR";   ic="${ICO[dot_off]}" ;;
-      *)    c="$UI_FAINT"; ic="${ICO[bullet]}"  ;;
+      ok)   c="$UI_OK";    ic="${ICO_dot_on}"  ;;
+      warn) c="$UI_WARN";  ic="${ICO_warn}"    ;;
+      err)  c="$UI_ERR";   ic="${ICO_dot_off}" ;;
+      *)    c="$UI_FAINT"; ic="${ICO_bullet}"  ;;
     esac
     printf '  %s%s%s %s %s%s%s\n' "$c" "$ic" "$UI_R" \
       "$(ui_pad "${UI_TEXT}${label}${UI_R}" 12)" "$UI_MUTED" "$value" "$UI_R"
@@ -2879,11 +2882,11 @@ status_version_field() {
   local latest=""
   [[ -r "$NPM_LATEST_CACHE" ]] && latest="$(cat "$NPM_LATEST_CACHE" 2>/dev/null || true)"
   if [[ -n "$latest" ]] && version_gt "$latest" "$AIDEVIX_VERSION"; then
-    printf '%sv%s %s %s%s' "$UI_WARN" "$AIDEVIX_VERSION" "${ICO[down]}" \
+    printf '%sv%s %s %s%s' "$UI_WARN" "$AIDEVIX_VERSION" "${ICO_down}" \
       "$(t 'yangilanish: %s' "$latest")" "$UI_R"
   else
     printf '%sv%s%s %s%s %s%s' "$UI_MUTED" "$AIDEVIX_VERSION" "$UI_R" \
-      "$UI_OK" "${ICO[dot_on]}" "$(t "eng so'nggi")" "$UI_R"
+      "$UI_OK" "${ICO_dot_on}" "$(t "eng so'nggi")" "$UI_R"
   fi
 }
 
@@ -2902,7 +2905,7 @@ status_latency_field() {
   local c="$UI_OK"
   (( ms > 300 ))  && c="$UI_WARN"
   (( ms > 1000 )) && c="$UI_ERR"
-  printf '%s%s %sms%s' "$c" "${ICO[clock]}" "$ms" "$UI_R"
+  printf '%s%s %sms%s' "$c" "${ICO_clock}" "$ms" "$UI_R"
 }
 
 # npm_autoupdate_apply <latest> [orig-args...] — yangi versiyaga yangilashni

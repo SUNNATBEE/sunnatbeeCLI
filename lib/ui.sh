@@ -89,64 +89,57 @@ fi
 # shuning uchun ular UI_FD=1 qilib chaqiradi.
 UI_FD=2
 
-# `-g` SHART — qarang lib/i18n.sh dagi MSG_EN izohi: bu fayl funksiya ichidan
-# ham source qilinadi, lokal bo'lib qolsa ICO indeksli massivga aylanadi va
-# BARCHA ikonkalar bitta indeksga (0) yig'ilib ketadi.
-declare -gA ICO=()   # `=()` — qarang lib/i18n.sh: e'lon qilib qiymat bermaslik
-                     # `set -u` ostida "unbound variable" beradi.
+# Ikonkalar assotsiativ massivda EMAS, `ICO_<nom>` oddiy o'zgaruvchilarida
+# (masalan ${ICO_ok}) — assotsiativ massiv bash 4+ talab qiladi, macOS'ning
+# standart bash 3.2'sida esa yo'q. Oddiy o'zgaruvchilar `source` funksiya
+# ichidan qilinganda ham global qoladi (declare -g kerak emas).
 
-# ui_icons_set <nerd|unicode|ascii> — ICO jadvalini to'ldiradi.
+# ui_icons_set <nerd|unicode|ascii> — ICO_* o'zgaruvchilarini to'ldiradi.
 ui_icons_set() {
   local tier="$1"
   UI_ICON_TIER="$tier"
   case "$tier" in
     nerd)
-      ICO=(
-        [ok]=$''        [miss]=$''      [dot_on]=$''
-        [dot_off]=$''   [info]=$''      [warn]=$''
-        [err]=$''       [ai]=$''        [search]=$''
-        [arrow]=$''     [enter]=$''     [key]=$''
-        [globe]=$''     [card]=$''      [free]=$''
-        [star]=$''      [fire]=$''      [last]=$''
-        [term]=$''      [pkg]=$''       [link]=$''
-        [down]=$''      [sync]=$''      [rocket]=$''
-        [gear]=$''      [brand]=$''     [clock]=$''
-        [npm]=$''       [py]=$''        [rust]=$''
-        [gh]=$''        [google]=$''    [cloud]=$''
-        [bullet]='·'          [sep]='│'             [line]='─'
-        [updown]='↑↓'
-        [sb_thumb]='┃'        [sb_track]='│'
-      )
+      ICO_ok=$''        ICO_miss=$''      ICO_dot_on=$''
+      ICO_dot_off=$''   ICO_info=$''      ICO_warn=$''
+      ICO_err=$''       ICO_ai=$''        ICO_search=$''
+      ICO_arrow=$''     ICO_enter=$''     ICO_key=$''
+      ICO_globe=$''     ICO_card=$''      ICO_free=$''
+      ICO_star=$''      ICO_fire=$''      ICO_last=$''
+      ICO_term=$''      ICO_pkg=$''       ICO_link=$''
+      ICO_down=$''      ICO_sync=$''      ICO_rocket=$''
+      ICO_gear=$''      ICO_brand=$''     ICO_clock=$''
+      ICO_npm=$''       ICO_py=$''        ICO_rust=$''
+      ICO_gh=$''        ICO_google=$''    ICO_cloud=$''
+      ICO_bullet='·'          ICO_sep='│'             ICO_line='─'
+      ICO_updown='↑↓'
+      ICO_sb_thumb='┃'        ICO_sb_track='│'
       ;;
     unicode)
-      ICO=(
-        [ok]='✓'   [miss]='✗'  [dot_on]='●'  [dot_off]='○'
-        [info]='i' [warn]='!'  [err]='✗'     [ai]='◆'
-        [search]='›' [arrow]='▸' [enter]='⏎' [key]='▪'
-        [globe]='◇' [card]='▫'  [free]='◦'   [star]='★'
-        [fire]='▲' [last]='↩'   [term]='▸'   [pkg]='▪'
-        [link]='↗' [down]='↓'   [sync]='↻'   [rocket]='▸'
-        [gear]='⚙' [brand]='◆'  [clock]='◷'
-        [npm]='▪'  [py]='▪'     [rust]='▪'   [gh]='▪'
-        [google]='▪' [cloud]='▪' [bullet]='·'
-        [sep]='│'  [line]='─'  [updown]='↑↓'
-        [sb_thumb]='┃' [sb_track]='│'
-      )
+      ICO_ok='✓'   ICO_miss='✗'  ICO_dot_on='●'  ICO_dot_off='○'
+      ICO_info='i' ICO_warn='!'  ICO_err='✗'     ICO_ai='◆'
+      ICO_search='›' ICO_arrow='▸' ICO_enter='⏎' ICO_key='▪'
+      ICO_globe='◇' ICO_card='▫'  ICO_free='◦'   ICO_star='★'
+      ICO_fire='▲' ICO_last='↩'   ICO_term='▸'   ICO_pkg='▪'
+      ICO_link='↗' ICO_down='↓'   ICO_sync='↻'   ICO_rocket='▸'
+      ICO_gear='⚙' ICO_brand='◆'  ICO_clock='◷'
+      ICO_npm='▪'  ICO_py='▪'     ICO_rust='▪'   ICO_gh='▪'
+      ICO_google='▪' ICO_cloud='▪' ICO_bullet='·'
+      ICO_sep='│'  ICO_line='─'  ICO_updown='↑↓'
+      ICO_sb_thumb='┃' ICO_sb_track='│'
       ;;
     *)  # ascii — LANG=C, eski konsollar, log fayllar
-      ICO=(
-        [ok]='+'   [miss]='x'  [dot_on]='*'  [dot_off]='o'
-        [info]='i' [warn]='!'  [err]='x'     [ai]='#'
-        [search]='>' [arrow]='>' [enter]='<-' [key]='k'
-        [globe]='w' [card]='$'  [free]='f'   [star]='*'
-        [fire]='^' [last]='<'   [term]='>'   [pkg]='#'
-        [link]='@' [down]='v'   [sync]='~'   [rocket]='>'
-        [gear]='%' [brand]='#'  [clock]='t'
-        [npm]='#'  [py]='#'     [rust]='#'   [gh]='#'
-        [google]='#' [cloud]='#' [bullet]='-'
-        [sep]='|'  [line]='-'  [updown]='^v'
-        [sb_thumb]='#' [sb_track]=':'
-      )
+      ICO_ok='+'   ICO_miss='x'  ICO_dot_on='*'  ICO_dot_off='o'
+      ICO_info='i' ICO_warn='!'  ICO_err='x'     ICO_ai='#'
+      ICO_search='>' ICO_arrow='>' ICO_enter='<-' ICO_key='k'
+      ICO_globe='w' ICO_card='$'  ICO_free='f'   ICO_star='*'
+      ICO_fire='^' ICO_last='<'   ICO_term='>'   ICO_pkg='#'
+      ICO_link='@' ICO_down='v'   ICO_sync='~'   ICO_rocket='>'
+      ICO_gear='%' ICO_brand='#'  ICO_clock='t'
+      ICO_npm='#'  ICO_py='#'     ICO_rust='#'   ICO_gh='#'
+      ICO_google='#' ICO_cloud='#' ICO_bullet='-'
+      ICO_sep='|'  ICO_line='-'  ICO_updown='^v'
+      ICO_sb_thumb='#' ICO_sb_track=':'
       UI_ICON_TIER="ascii"
       ;;
   esac
@@ -217,7 +210,7 @@ ui_icons_detect() {
 }
 
 # i <kalit> — ikonkani QAYTARADI (chop etmaydi). Noma'lum kalit — bo'sh satr.
-i() { printf '%s' "${ICO[$1]:-}"; }
+i() { local __n="ICO_$1"; printf '%s' "${!__n:-}"; }
 
 # ===========================================================================
 #  3. O'LCHOV VA TEKISLASH (ANSI'ni hisobga oladi)
@@ -369,7 +362,7 @@ ui_width() {
 ui_rule() {
   local w="${1:-}" ch s='' k
   [[ -n "$w" ]] || w="$(ui_width)"
-  ch="${ICO[line]:--}"
+  ch="${ICO_line:--}"
   for (( k = 0; k < w; k++ )); do s+="$ch"; done
   printf '%s%s%s' "$UI_FAINT" "$s" "$UI_R"
 }
@@ -395,11 +388,11 @@ ui_kv_v() {
 ui_badge() {
   local kind="$1" text="${2:-}" c ic
   case "$kind" in
-    ok)   c="$UI_OK";   ic="${ICO[dot_on]}"  ;;
-    warn) c="$UI_WARN"; ic="${ICO[warn]}"    ;;
-    err)  c="$UI_ERR";  ic="${ICO[dot_off]}" ;;
-    ai)   c="$UI_AI";   ic="${ICO[ai]}"      ;;
-    *)    c="$UI_INFO"; ic="${ICO[dot_on]}"  ;;
+    ok)   c="$UI_OK";   ic="${ICO_dot_on}"  ;;
+    warn) c="$UI_WARN"; ic="${ICO_warn}"    ;;
+    err)  c="$UI_ERR";  ic="${ICO_dot_off}" ;;
+    ai)   c="$UI_AI";   ic="${ICO_ai}"      ;;
+    *)    c="$UI_INFO"; ic="${ICO_dot_on}"  ;;
   esac
   if [[ -n "$text" ]]; then printf '%s%s %s%s' "$c" "$ic" "$text" "$UI_R"
   else                      printf '%s%s%s'    "$c" "$ic" "$UI_R"; fi
@@ -411,7 +404,7 @@ ui_badge() {
 ui_header() {
   local right="${1:-}" w lw
   w="$(ui_width)"
-  local left="  ${UI_BRAND}${UI_B}${ICO[brand]} Aidevix${UI_R}"
+  local left="  ${UI_BRAND}${UI_B}${ICO_brand} Aidevix${UI_R}"
   if [[ -n "$right" ]]; then
     lw="$(ui_vislen "$left")"
     local rw; rw="$(ui_vislen "$right")"
@@ -430,13 +423,13 @@ ui_notice() {
   local level="$1" title="$2"; shift 2
   local c ic
   case "$level" in
-    ok)   c="$UI_OK";   ic="${ICO[ok]}"   ;;
-    warn) c="$UI_WARN"; ic="${ICO[warn]}" ;;
-    err)  c="$UI_ERR";  ic="${ICO[err]}"  ;;
-    ai)   c="$UI_AI";   ic="${ICO[ai]}"   ;;
-    *)    c="$UI_INFO"; ic="${ICO[info]}" ;;
+    ok)   c="$UI_OK";   ic="${ICO_ok}"   ;;
+    warn) c="$UI_WARN"; ic="${ICO_warn}" ;;
+    err)  c="$UI_ERR";  ic="${ICO_err}"  ;;
+    ai)   c="$UI_AI";   ic="${ICO_ai}"   ;;
+    *)    c="$UI_INFO"; ic="${ICO_info}" ;;
   esac
-  local bar="${c}${ICO[sep]}${UI_R}"
+  local bar="${c}${ICO_sep}${UI_R}"
   # Sarlavha ham, qatorlar ham emoji'dan tozalanadi. Bu YAGONA choke-point:
   # 13 ta chaqiruv joyi va butun tarjima katalogi tegilmagan holda interfeys
   # emoji'siz bo'ladi (ikonka pog'onasi esa semantik belgini o'zi beradi).
@@ -487,7 +480,7 @@ ui_statusbar_str_v() {
   local __v="$1"; shift
   local __w __sep __out="" __f __first=1 __vis=0 __fw
   __w="$(ui_width)"
-  __sep=" ${UI_FAINT}${ICO[sep]}${UI_R} "
+  __sep=" ${UI_FAINT}${ICO_sep}${UI_R} "
   for __f in "$@"; do
     [[ -n "$__f" ]] || continue
     ui_vislen_v __fw "$__f"

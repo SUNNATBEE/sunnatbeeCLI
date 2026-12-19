@@ -38,7 +38,7 @@ frame() {
 # Ajratgich belgisi POG'ONAGA bog'liq: unicode'da '│', ascii'da '|'. Testlar
 # LC_ALL=C bilan ishlaydi (ya'ni ascii pog'ona), shuning uchun belgini
 # qattiq yozib qo'ymay, ICO jadvalidan olamiz.
-sep_char() { printf '%s' "${ICO[sep]}"; }
+sep_char() { printf '%s' "${ICO_sep}"; }
 
 # body_of <ramka> — pastki uch qatorni (chiziq + status bar + footer) olib
 # tashlaydi. Status bar HAM ajratgich ishlatadi, lekin u maket ustuni EMAS —
@@ -301,8 +301,8 @@ big_frame() {
   local out thumb track
   out="$(big_frame 110 26 40)"
   # ascii pog'onasida polzunok '#', yo'lak ':' (ICO jadvalidan olamiz).
-  thumb="$(printf '%s' "${ICO[sb_thumb]}")"
-  track="$(printf '%s' "${ICO[sb_track]}")"
+  thumb="$(printf '%s' "${ICO_sb_thumb}")"
+  track="$(printf '%s' "${ICO_sb_track}")"
   [ -n "$thumb" ]
   [ -n "$track" ]
   # Ikkalasi ham bo'lishi SHART: polzunok bor, lekin ro'yxatning qolgan
@@ -315,7 +315,7 @@ big_frame() {
   local out track
   # 6 ta agent, baland terminal — skroll kerak emas.
   out="$(big_frame 110 30 6)"
-  track="$(printf '%s' "${ICO[sb_track]}")"
+  track="$(printf '%s' "${ICO_sb_track}")"
   [ "$(body_of "$out" | grep -cF "$track" || true)" -eq 0 ]
 }
 

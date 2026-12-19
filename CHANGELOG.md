@@ -23,6 +23,15 @@ loyiha [Semantik versiyalash](https://semver.org/lang/uz/) (SemVer)ga amal qilad
   `~/.zshrc`, fish → `~/.config/fish/conf.d/aidevix.fish` (ilgari `~/.profile` — fish uni
   o'qimaydi), qolganlari → `~/.profile`. `uninstall.sh` hammasini olib tashlaydi.
 - Yakuniy xabar macOS/Linux'da "yangi terminal oching" deydi (Git Bash matni faqat Windows'da).
+- `install.sh`: blok `~/.bash_profile`ga `~/.bashrc`ni yuklovchi qator QO'SHILMAYDI (agar `~/.bashrc` o'zi
+  `~/.bash_profile`ni yuklasa, cheksiz rekursiya bo'lardi). Eski versiya bloki boshqa faylda (masalan macOS'da
+  `~/.bashrc`) qolgan bo'lsa, qayta o'rnatishda u o'sha yerdan olib tashlanadi — **macOS + bash foydalanuvchilari:
+  eski versiyadan yangilagach `install.sh` ni qayta ishga tushiring.** Qayta o'rnatish rc faylni baytma-bayt
+  o'zgartirmaydi; symlink (stow/chezmoi) va fayl ruxsati saqlanadi; `uninstall.sh` bo'sh qolgan fayllarni o'chiradi.
+- zsh: har yangi oynada chiqadigan `complete: command not found: compdef` xatosi yo'qoldi (kerak bo'lsa `compinit` jim ishga tushadi).
+- Menyu: BSD awk/sort bilan "Illegal byte sequence" yiqilishi tuzatildi (UTF-8 xavfsiz qisqartirish, `LC_ALL=C` sort/cut).
+- `install.sh` xabarlari inglizcha rejimda ham to'liq tarjima qilinadi; avto-yangilanishdan keyin qayta ishga tushirish
+  joriy bash'da (`$BASH`) bo'ladi; `AIDEVIX_REEXEC` ishga tushirilgan agentlarga o'tmaydi.
 - macOS/Linux'da keraksiz `aidevix.cmd`/`aidevix.ps1` yozilmaydi (Windows'da avvalgidek).
 
 ### Qo'shildi

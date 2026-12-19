@@ -152,7 +152,7 @@ EOF
   # `^[^#]*` — izohlarni chetlab o'tadi: `exec bash "$SELF"` funksiya ichidagi
   # IZOHDA ham uchraydi, uni haqiqiy chaqiruv deb olsak tartib xato hisoblanadi.
   markerline="$(printf '%s\n' "$body" | grep -nE '^[^#]*export AIDEVIX_UPDATE_ATTEMPTED=' | head -1 | cut -d: -f1)"
-  execline="$(printf '%s\n' "$body" | grep -nE '^[^#]*exec bash "\$SELF"' | head -1 | cut -d: -f1)"
+  execline="$(printf '%s\n' "$body" | grep -nE '^[^#]*exec "\$\{BASH:-bash\}" "\$SELF"' | head -1 | cut -d: -f1)"
   [ -n "$markerline" ] && [ -n "$execline" ] && [ "$markerline" -lt "$execline" ]
 }
 

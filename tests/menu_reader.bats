@@ -134,9 +134,9 @@ _arrows_body() {
 }
 
 # --- npm self-update aniq interpretator bilan qayta start beradi ----------
-@test "npm_autoupdate_apply: exec bash \"\$SELF\" (exec \"\$0\" emas)" {
+@test "npm_autoupdate_apply: exec \"\${BASH:-bash}\" \"\$SELF\" (exec \"\$0\" emas)" {
   local body
   body="$(awk '/^npm_autoupdate_apply\(\) \{/{f=1} f{print} f&&/^\}$/{exit}' "$SELECTOR")"
-  printf '%s\n' "$body" | grep -qE 'exec bash "\$SELF" "\$@"'
+  printf '%s\n' "$body" | grep -qE 'exec "\$\{BASH:-bash\}" "\$SELF" "\$@"'
   ! printf '%s\n' "$body" | grep -qE '^\s*exec "\$0"'
 }

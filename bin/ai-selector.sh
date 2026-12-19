@@ -44,6 +44,9 @@ if [[ "${BASH_SOURCE[0]}" == "${0}" ]] && (( BASH_VERSINFO[0] < 4 )) \
   done
   unset __aidevix_pb __aidevix_b
 fi
+# Qorovul belgisi faqat shu jarayon uchun: ishga tushirilgan agentlarga o'tib ketmasin.
+# (Halqa mumkin emas: exec faqat bash < 4 dan va FAQAT bash >= 4 tekshirilgan nomzodga.)
+unset AIDEVIX_REEXEC
 
 set -Eeuo pipefail
 
@@ -1149,10 +1152,10 @@ list_agents() {
       "$UI_FAINT" "$used" "$UI_R" \
       "$UI_MUTED" "$cdesc" "$UI_R"
   done < <(
-    build_rows "$config" | awk -F'\t' -v sf="$statsfile" '
+    build_rows "$config" | LC_ALL=C awk -F'\t' -v sf="$statsfile" '
       BEGIN { while ((getline line < sf) > 0) { m = split(line, a, "\t"); if (m >= 2) cnt[a[2]] = a[1] } }
       { c = cnt[$1] + 0; printf "%010d\t%06d\t%s\t%d\n", c, (++idx), $0, c }
-    ' | sort -t"$(printf '\t')" -k1,1nr -k2,2n | cut -f3- | tr '\t' '\037'
+    ' | LC_ALL=C sort -t"$(printf '\t')" -k1,1nr -k2,2n | LC_ALL=C cut -f3- | tr '\t' '\037'
   )
   printf '  %s\n' "$(ui_rule $(( w - 4 )))"
   # Legenda — auth ikonkalari nimani anglatishini bir qatorda tushuntiradi.
@@ -1319,7 +1322,10 @@ build_menu() {
   local descmax=$(( w - 32 )); (( descw > descmax )) && descw=$descmax
   (( descw < 6 )) && descw=6
   local ell='…'; [[ "${UI_ICON_TIER:-unicode}" == "ascii" ]] && ell='..'
-  awk -F'\t' -v sf="$statsfile" -v gf="$globalfile" -v tops=" $TOP_AGENTS " \
+  # LC_ALL=C: awk/sort/cut BAYT rejimida ishlaydi (BSD awk locale'ga qarab belgi yoki
+  # bayt sanaydi — ellipsis UTF-8 belgini o'rtasidan kesib, sort/cut "Illegal byte
+  # sequence" bilan yiqilardi). Belgilarni kesish clip() ichida qo'lda, UTF-8 xavfsiz.
+  LC_ALL=C awk -F'\t' -v sf="$statsfile" -v gf="$globalfile" -v tops=" $TOP_AGENTS " \
             -v last="$lastname" -v descw="$descw" -v ell="$ell" \
             -v i_on="${ICO_dot_on}" -v i_off="${ICO_dot_off}" \
             -v i_last="${ICO_last}" \
@@ -1329,9 +1335,22 @@ build_menu() {
     # DIQQAT: ellipsis ascii pogonada IKKI belgi (".."), unicode da bitta.
     # Ilgari bu yerda n-1 yozilgan edi va ascii pogonada natija bir belgi
     # UZUNROQ chiqib, tor terminalda qator enidan oshib ketardi.
-    function clip(s, n,   el) {
-      el = length(ell)
-      return (length(s) > n) ? substr(s, 1, n - el) ell : s
+    # UTF-8 XAVFSIZ: qisqartirish BELGI chegarasida (davomiy baytlar 0x80-0xBF
+    # belgini kesmaydi). Dastur LC_ALL=C da ishlaydi, shuning uchun length/substr
+    # bayt sanaydi va barcha awk variantlarida (BSD, GNU, mawk) bir xil.
+    function clen(s,   i, nb, c) {
+      nb = length(s); c = 0
+      for (i = 1; i <= nb; i++) if (substr(s, i, 1) !~ /[\200-\277]/) c++
+      return c
+    }
+    function clip(s, n,   el, keep, i, nb, c) {
+      if (clen(s) <= n) return s
+      el = clen(ell); keep = n - el
+      nb = length(s); c = 0
+      for (i = 1; i <= nb; i++) {
+        if (substr(s, i, 1) !~ /[\200-\277]/) { c++; if (c > keep) break }
+      }
+      return substr(s, 1, i - 1) ell
     }
     BEGIN {
       # Lokal statistika: nom -> son.
@@ -1380,7 +1399,7 @@ build_menu() {
              islast, inst, c, istop, (++idx), disp, name
     }
   ' <<<"$rows" \
-    | sort -t"$(printf '\t')" -k1,1nr -k2,2nr -k3,3nr -k4,4nr -k5,5n | cut -f6-
+    | LC_ALL=C sort -t"$(printf '\t')" -k1,1nr -k2,2nr -k3,3nr -k4,4nr -k5,5n | LC_ALL=C cut -f6-
 }
 
 # --- fzf orqali tanlash ---------------------------------------------------
@@ -2817,7 +2836,7 @@ auto_update() {
     # Skript ham yangilangan bo'lishi mumkin — yangi versiyani qayta ishga tushiramiz.
     trap - ERR
     cleanup 2>/dev/null || true
-    exec bash "$SELF" "$@"
+    exec "${BASH:-bash}" "$SELF" "$@"
   fi
   printf '  %s%s%s\n\n' \
     "${C_YELLOW:-}" "$(t "! Avtomatik yangilab bo'lmadi — keyinroq qayta urinadi.")" "${C_RESET:-}" >&2
@@ -2980,7 +2999,7 @@ npm_autoupdate_apply() {
     # jarayon o'zini YANA eski deb bilsa (paket buzuq), bu marker orqali halqaga
     # tushmasdan aniq tashxis ko'rsatadi.
     export AIDEVIX_UPDATE_ATTEMPTED="$AIDEVIX_VERSION"
-    exec bash "$SELF" "$@"                      # yangilangan versiya bilan qayta start
+    exec "${BASH:-bash}" "$SELF" "$@"                      # yangilangan versiya bilan qayta start
   fi
   log_warn "$(t "Avtomatik yangilab bo'lmadi. Qo'lda: npm i -g %s@latest" "$NPM_PKG")"
   return 1

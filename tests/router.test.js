@@ -8,6 +8,7 @@ const http = require('http');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { spawn } = require('child_process');
 const { createRouter, parseConf, parseResetSeconds, cooldownFromHeaders } = require('../bin/aidevix-router.js');
 
 const SECRET = 'sk-test-SECRET-1234567890';
@@ -574,10 +575,127 @@ test('cooldownFromHeaders: Retry-After 0 does not shadow a real reset; binding l
   assert.strictEqual(cooldownFromHeaders({ 'retry-after': '0' }, now), null);
 });
 
-test('parseResetSeconds: plain numbers above 6h-in-seconds are milliseconds', () => {
+test('parseResetSeconds: plain numbers above 3600 are milliseconds (documented heuristic)', () => {
   const now = 1_700_000_000_000;
   assert.strictEqual(parseResetSeconds('60000', now), 60);
-  assert.strictEqual(parseResetSeconds('21600', now), 21600);
+  assert.strictEqual(parseResetSeconds('3600', now), 3600);
+  assert.strictEqual(parseResetSeconds('3601', now), 3.601);
   assert.strictEqual(parseResetSeconds('90000', now), 90);
   assert.strictEqual(parseResetSeconds('120', now), 120);
+});
+
+// ------------------------------------------------------------ second review
+
+test('slow-but-healthy non-stream answer (headers early, body trickles past the first-byte limit) is not cut', async () => {
+  const s = await setup({
+    a: (req, body, res) => {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      let n = 0;
+      const t = setInterval(() => {
+        n += 1; res.write(' ');
+        if (n >= 8) { clearInterval(t); res.end('{"choices":[{"message":{"content":"slow but fine"}}]}'); }
+      }, 60);
+    },
+    b: okJson('b'),
+    c: okJson('c'),
+  }, {}, { plainMs: 150 });
+  try {
+    const r = await s.call({ model: 'auto', messages: [] });
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(r.headers['x-aidevix-model'], 'm1');
+    assert.ok(r.text.includes('slow but fine'));
+    const st = (await request(s.rport, '/status', 'GET')).json;
+    assert.strictEqual(st.models[0].state, 'ok');
+  } finally { await s.close(); }
+});
+
+test('stream with only ":" keep-alive comments is treated as alive (no cut, no cooldown)', async () => {
+  const s = await setup({
+    a: (req, body, res) => {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      let n = 0;
+      const t = setInterval(() => {
+        n += 1; res.write(': OPENROUTER PROCESSING\n\n');
+        if (n >= 8) { clearInterval(t); res.write('data: {"n":1}\n\n'); res.end('data: [DONE]\n\n'); }
+      }, 60);
+    },
+    b: okJson('b'),
+    c: okJson('c'),
+  }, {}, { firstByteMs: 150, plainMs: 5000 });
+  try {
+    const r = await s.call({ model: 'auto', stream: true, messages: [] });
+    assert.strictEqual(r.headers['x-aidevix-model'], 'm1');
+    assert.ok(r.text.includes('[DONE]'));
+    const st = (await request(s.rport, '/status', 'GET')).json;
+    assert.strictEqual(st.models[0].state, 'ok');
+  } finally { await s.close(); }
+});
+
+test('a silent (hung) model is skipped with a SHORT soft cooldown, not an escalating one', async () => {
+  const s = await setup({
+    a: (req, body, res) => { res.writeHead(200, { 'content-type': 'text/event-stream' }); res.flushHeaders(); },
+    b: okJson('b'),
+    c: okJson('c'),
+  }, {}, { firstByteMs: 100, plainMs: 5000 });
+  try {
+    const r = await s.call({ model: 'auto', stream: true, messages: [] });
+    assert.strictEqual(r.headers['x-aidevix-model'], 'm2');
+    const st = (await request(s.rport, '/status', 'GET')).json;
+    assert.strictEqual(st.models[0].cooldown_remaining_s, 30);
+    assert.strictEqual(st.models[0].failures, 0);
+  } finally { await s.close(); }
+});
+
+// --- serve: token/pidfile discipline (real child processes)
+function serveProc(stateDir, port) {
+  const p = spawn(process.execPath, [path.join(__dirname, '..', 'bin', 'aidevix-router.js'), 'serve'], {
+    env: Object.assign({}, process.env, { AIDEVIX_STATE_DIR: stateDir, AIDEVIX_ROUTER_PORT: String(port), AIDEVIX_MODELS_CONF: path.join(__dirname, '..', 'config', 'models.conf') }),
+    stdio: 'ignore',
+  });
+  return p;
+}
+async function freePort() { const s = http.createServer(); const p = await listen(s); await new Promise((r) => s.close(r)); return p; }
+async function waitHealth(port) {
+  for (let i = 0; i < 60; i++) {
+    try { const r = await request(port, '/health', 'GET'); if (r.status === 200) return r; } catch (_) { /* not yet */ }
+    await new Promise((x) => setTimeout(x, 50));
+  }
+  throw new Error('router did not come up');
+}
+
+test('a second serve that fails EADDRINUSE does not touch the running router token/pidfile', async () => {
+  const sd = fs.mkdtempSync(path.join(os.tmpdir(), 'aidevix-serve-'));
+  const port = await freePort();
+  const a = serveProc(sd, port);
+  try {
+    await waitHealth(port);
+    const tok = fs.readFileSync(path.join(sd, 'router.token'), 'utf8');
+    const pid1 = fs.readFileSync(path.join(sd, 'router.pid'), 'utf8');
+    const b = serveProc(sd, port);
+    const code = await new Promise((res) => b.on('exit', res));
+    assert.strictEqual(code, 1);
+    assert.strictEqual(fs.readFileSync(path.join(sd, 'router.token'), 'utf8'), tok);
+    assert.strictEqual(fs.readFileSync(path.join(sd, 'router.pid'), 'utf8'), pid1);
+    const r = await request(port, '/status', 'GET', undefined, { authorization: 'Bearer ' + tok });
+    assert.strictEqual(r.status, 200); // still authorised with the original token
+    assert.strictEqual((fs.statSync(path.join(sd, 'router.token')).mode & 0o077), 0, 'token must be 0600');
+  } finally { a.kill(); }
+});
+
+test('restart reuses the existing token so open agents keep working', async () => {
+  const sd = fs.mkdtempSync(path.join(os.tmpdir(), 'aidevix-serve-'));
+  const port = await freePort();
+  const a = serveProc(sd, port);
+  await waitHealth(port);
+  const tok = fs.readFileSync(path.join(sd, 'router.token'), 'utf8');
+  const exited = new Promise((res) => a.on('exit', res));
+  a.kill('SIGTERM');
+  await exited;
+  const b = serveProc(sd, port);
+  try {
+    await waitHealth(port);
+    assert.strictEqual(fs.readFileSync(path.join(sd, 'router.token'), 'utf8'), tok);
+    const r = await request(port, '/status', 'GET', undefined, { authorization: 'Bearer ' + tok });
+    assert.strictEqual(r.status, 200);
+  } finally { b.kill(); }
 });

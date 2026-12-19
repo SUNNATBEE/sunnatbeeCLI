@@ -357,8 +357,64 @@ CONF
   [ "$status" -eq 0 ]
   NVIDIA_API_KEY=late run bash "$SELECTOR" --router status
   [[ "$output" != *"NOT in the running router"* ]]
+  local tok1; tok1="$(cat "$STATE/router.token")"
   run bash "$SELECTOR" --router stop
-  [ ! -e "$STATE/router.token" ]
+  [ -f "$STATE/router.token" ]          # token saqlanadi (ochiq agentlar ishlashda davom etadi)
+  NVIDIA_API_KEY=late run bash "$SELECTOR" --router start
+  [ "$(cat "$STATE/router.token")" = "$tok1" ]   # restart tokenni qayta ishlatadi
+  run bash "$SELECTOR" --router stop
+}
+
+@test "--router status: token mos kelmasa crash-panelsiz exit 1" {
+  command -v node >/dev/null 2>&1 || skip "node yo'q"
+  unset AIDEVIX_ROUTER_NO_START
+  export AIDEVIX_ROUTER_PORT=$(( 20000 + RANDOM % 20000 ))
+  run bash "$SELECTOR" --router start
+  [ "$status" -eq 0 ]
+  printf 'wrong-token' > "$STATE/router.token"
+  run bash "$SELECTOR" --router status
+  [ "$status" -eq 1 ]
+  [[ "$output" != *"npm i -g"* && "$output" != *"--update"* ]]
+  run bash "$SELECTOR" --router stop
+}
+
+# pty orqali: bitta write'da bir nechta klavisha / Ctrl+J
+pty_menu() {   # pty_menu <baytlar (python literal)>
+  python3 - "$SELECTOR" "$1" <<'PY'
+import pty, os, select, sys, time
+sel, keys = sys.argv[1], eval(sys.argv[2])
+pid, fd = pty.fork()
+if pid == 0:
+    os.environ['COLUMNS'] = '90'
+    os.execvp('bash', ['bash', sel, '--models'])
+def rd(t=0.6):
+    while select.select([fd], [], [], t)[0]:
+        try:
+            if not os.read(fd, 65536): break
+        except OSError: break
+rd(1.5)
+os.write(fd, keys)
+rd(1.5)
+os.waitpid(pid, 0)
+PY
+}
+
+@test "menyu (pty): bitta write'dagi ketma-ket klavishalar (ESC[B ESC[B ENTER) hammasi ishlaydi" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 yo'q"
+  pty_menu "b'\x1b[B\x1b[B\r'"
+  [ "$(cat "$STATE/model")" = "kimi-k3" ]
+}
+
+@test "menyu (pty): Ctrl+J (\\n) = Enter, bekor emas" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 yo'q"
+  pty_menu "b'j\n'"
+  [ "$(cat "$STATE/model")" = "nemotron-ultra" ]
+}
+
+@test "menyu (pty): q bekor qiladi, fayl yozilmaydi" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 yo'q"
+  pty_menu "b'jq'"
+  [ ! -f "$STATE/model" ]
 }
 
 @test "models.conf: CRLF satr oxirlari (Windows) to'g'ri o'qiladi" {

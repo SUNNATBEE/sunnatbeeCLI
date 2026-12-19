@@ -374,7 +374,8 @@ models_menu_numbers() {
 # (MSYS'da tcsetattr kutayotgan baytlarni o'chirardi). Yolg'iz ESC — keyingi
 # klavishagacha kutadi (ESC-ESC yoki q = bekor).
 models_menu_tty() {
-  local n="$1" cur="$2" sel="$3" buf more L frame act saved=""
+  local n="$1" cur="$2" sel="$3" buf more L frame act saved="" result="" done=0
+  local bi blen ch nx fin params _g
   trap - ERR
   saved="$(stty -g 2>/dev/null </dev/tty || true)"
   # Asosiy menyudagidek: bayt-bayt (-icanon), Enter = \r (-icrnl), bloklovchi o'qish.
@@ -387,37 +388,66 @@ models_menu_tty() {
   trap '_models_restore; exit 130' INT TERM
   stty -echo -icanon -icrnl min 1 time 0 2>/dev/null </dev/tty || true
   printf '\033[?1049h\033[?25l' >/dev/tty
-  while :; do
+  while (( ! done )); do
     models_frame "$cur" "$sel"
     frame=$'\033[?2026h\033[H'
     for L in "${MODELS_OUT[@]}"; do frame+=$'\r\033[K'"$L"$'\n'; done
     frame+=$'\033[J\033[?2026l'
     printf '%s' "$frame" >/dev/tty
-    buf="$(dd bs=64 count=1 2>/dev/null </dev/tty)"
-    act=""
-    if [[ -z "$buf" ]]; then act="cancel"
-    else
-      if [[ "$buf" == $'\033' ]]; then
-        more="$(dd bs=64 count=1 2>/dev/null </dev/tty)"
-        if [[ -z "$more" ]]; then buf=""; else buf+="$more"; fi
+    # Sentinel 'x': buyruq-almashtirish oxirgi \n ni yeb qo'ymasin (Ctrl+J = Enter).
+    buf="$(dd bs=64 count=1 2>/dev/null </dev/tty; printf x)"; buf="${buf%x}"
+    if [[ -z "$buf" ]]; then result=""; break; fi   # EOF — terminal yopildi
+    # Bo'lakdagi HAMMA klavishalarni qayta ishlaymiz (tez bosish, paste, ushlab turilgan strelka).
+    bi=0; blen=${#buf}
+    while (( bi < blen )); do
+      ch="${buf:bi:1}"; bi=$(( bi + 1 )); act=""
+      if [[ "$ch" == $'\033' ]]; then
+        if (( bi >= blen )); then
+          # Bo'lak ESC bilan tugadi: yolg'iz ESC yoki bo'linib qolgan strelka — keyingisini kutamiz.
+          more="$(dd bs=64 count=1 2>/dev/null </dev/tty; printf x)"; more="${more%x}"
+          if [[ -z "$more" ]]; then act="cancel"
+          else buf+="$more"; blen=${#buf}; bi=$(( bi - 1 )); continue; fi
+        else
+          nx="${buf:bi:1}"
+          if [[ "$nx" == '[' || "$nx" == 'O' ]]; then
+            bi=$(( bi + 1 )); params=""; fin=""; _g=0
+            while (( _g < 32 )); do
+              if (( bi >= blen )); then
+                more="$(dd bs=64 count=1 2>/dev/null </dev/tty; printf x)"; more="${more%x}"
+                [[ -n "$more" ]] || break
+                buf+="$more"; blen=${#buf}
+              fi
+              ch="${buf:bi:1}"; bi=$(( bi + 1 )); _g=$(( _g + 1 ))
+              if [[ "$ch" == [@A-Za-z~] ]]; then fin="$ch"; break; fi
+              params+="$ch"
+            done
+            case "$fin" in
+              A) act="up" ;;
+              B) act="down" ;;
+              *) act="" ;;               # boshqa CSI (o'ng/chap, Delete...) — e'tiborsiz
+            esac
+          elif [[ "$nx" == $'\033' ]]; then bi=$(( bi + 1 )); act="cancel"
+          else bi=$(( bi + 1 )); act=""; fi   # Alt+harf — e'tiborsiz
+        fi
+      else
+        case "$ch" in
+          k)           act="up" ;;
+          j|$'\t')     act="down" ;;
+          $'\r'|$'\n') act="enter" ;;
+          q|Q)         act="cancel" ;;
+        esac
       fi
-      case "$buf" in
-        '') act="cancel" ;;
-        $'\033[A'*|$'\033OA'*|k) act="up" ;;
-        $'\033[B'*|$'\033OB'*|j|$'\t') act="down" ;;
-        $'\r'*|$'\n'*) act="enter" ;;
-        q|Q|$'\033\033'*) act="cancel" ;;
-        *) act="" ;;
+      case "$act" in
+        up)     cur=$(( (cur + n - 1) % n )) ;;
+        down)   cur=$(( (cur + 1) % n )) ;;
+        enter)  result="${R_ID[cur]}"; done=1; break ;;
+        cancel) result=""; done=1; break ;;
       esac
-    fi
-    case "$act" in
-      up)     cur=$(( (cur + n - 1) % n )) ;;
-      down)   cur=$(( (cur + 1) % n )) ;;
-      enter)  _models_restore; printf '%s' "${R_ID[cur]}"; break ;;
-      cancel) _models_restore; break ;;
-    esac
+    done
   done
+  _models_restore
   trap - EXIT INT TERM
+  printf '%s' "$result"
   return 0
 }
 
@@ -533,7 +563,8 @@ router_stop() {
     kill "$pid" 2>/dev/null || true
     sleep 0.3
   fi
-  rm -f "$ROUTER_PID_FILE" "$ROUTER_TOKEN_FILE" 2>/dev/null || true
+  # Token FAYLI saqlanadi: restart uni qayta ishlatadi, ochiq agentlar ishlashda davom etadi.
+  rm -f "$ROUTER_PID_FILE" 2>/dev/null || true
   log_success "$(t "Router to'xtatildi (port %s)." "$port")"
 }
 
@@ -546,7 +577,8 @@ router_status() {
     exit 1
   fi
   command -v node >/dev/null 2>&1 || die 1 "$(t "Node.js topilmadi.")"
-  AIDEVIX_ROUTER_PORT="$ROUTER_PORT_ACTIVE" node "$ROUTER_JS" status
+  # Chiqish kodi 1 (token mos emas / javob yo'q) crash-panelini CHAQIRMASIN.
+  AIDEVIX_ROUTER_PORT="$ROUTER_PORT_ACTIVE" node "$ROUTER_JS" status || exit 1
 }
 
 # router_logs [-f] — router logining oxirgi qatorlari (-f — kuzatish).

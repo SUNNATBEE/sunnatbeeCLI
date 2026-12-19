@@ -32,6 +32,7 @@ const { URL } = require('url');
 
 const VERSION = '1.0.0';
 const BASE_COOLDOWN_S = 60;
+const SOFT_COOLDOWN_S = 30;
 const MAX_COOLDOWN_S = 3600;
 const MAX_HONOURED_S = 6 * 3600;
 const MAX_BODY = 32 * 1024 * 1024;
@@ -98,7 +99,9 @@ function parseResetSeconds(value, nowMs) {
     const n = parseFloat(s);
     if (n > 1e12) return Math.max(0, (n - nowMs) / 1000); // epoch ms
     if (n > 1e9) return Math.max(0, n - nowMs / 1000);    // epoch s
-    if (n > MAX_HONOURED_S) return n / 1000;               // more than 6h as seconds is absurd: milliseconds
+    // Ambiguous plain numbers: above 3600 they are read as MILLISECONDS (nobody asks a free
+    // tier for >1h in seconds; a too-short cooldown self-corrects, a too-long one blocks a model).
+    if (n > 3600) return n / 1000;
     return n;                                              // delta seconds
   }
   const re = /(\d+(?:\.\d+)?)(ms|h|m|s)/g;
@@ -266,12 +269,19 @@ function createRouter(opts) {
   // ---- state helpers
   function isCooling(id) { return st[id].until > now(); }
 
-  function markFail(m, reason, headers) {
+  function markFail(m, reason, headers, soft) {
     const s = st[m.id];
     s.failed += 1;
     // A burst of concurrent failures must not compound: if the model is already
     // cooling, the first failure set the cooldown - keep it.
     if (s.until > now()) return;
+    if (soft) {
+      // Merely slow/silent: skip it briefly, no exponential escalation.
+      s.until = now() + SOFT_COOLDOWN_S * 1000;
+      s.lastError = redact(reason).slice(0, 200);
+      persist();
+      return;
+    }
     s.failures += 1;
     let secs = BASE_COOLDOWN_S * Math.pow(2, Math.min(s.failures - 1, 10));
     secs = Math.min(secs, MAX_COOLDOWN_S);
@@ -326,13 +336,26 @@ function createRouter(opts) {
       const lib = u.protocol === 'https:' ? https : http;
       let done = false;
       let timer = null;
-      const finish = (v) => { if (done) return; done = true; if (timer) clearTimeout(timer); resolve(v); };
+      let cap = null;
+      const finish = (v) => { if (done) return; done = true; if (timer) clearTimeout(timer); if (cap) clearTimeout(cap); resolve(v); };
+      // Liveness timer: ANY received byte (including SSE ":" keep-alives) re-arms it, so a
+      // slow-but-alive model is never cut. A model that goes silent is skipped with a SOFT
+      // cooldown (see markFail), not punished like a real failure.
+      const arm = (ms, why) => {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => { finish({ kind: 'fail', soft: true, reason: why }); req.destroy(); }, ms);
+      };
       const req = lib.request({
         protocol: u.protocol, hostname: u.hostname, port: u.port || undefined,
         path: u.pathname + u.search, method: 'POST', headers,
       }, (res) => {
         const status = res.statusCode || 0;
         const ct = String(res.headers['content-type'] || '');
+        // Headers arrived: the first-byte wait is over. From here only silence between
+        // chunks counts (never a total time limit on a healthy answer).
+        const streamMode = wantStream && !/json/i.test(ct);
+        arm(streamMode ? streamFirstMs : idleMs, streamMode ? 'timeout waiting for first event' : 'idle timeout');
+        res.on('data', () => { if (!done) arm(streamMode ? streamFirstMs : idleMs, streamMode ? 'timeout waiting for first event' : 'idle timeout'); });
         if (status >= 200 && status < 300) {
           if (!wantStream || /json/i.test(ct)) {
             // Buffer the whole body: a 200 may still carry {"error":...} (OpenRouter does this).
@@ -393,11 +416,10 @@ function createRouter(opts) {
         res.on('error', () => finish({ kind: 'fail', reason: 'HTTP ' + status + ' read error', headers: res.headers }));
       });
       req.on('error', (e) => finish({ kind: 'fail', reason: 'connection error: ' + (e.code || 'unknown') }));
-      timer = setTimeout(() => {
-        finish({ kind: 'fail', reason: 'timeout before first byte' });
-        req.destroy();
-      }, wantStream ? streamFirstMs : plainMs);
-      if (onReq) onReq(() => { if (!done) { done = true; clearTimeout(timer); } req.destroy(); });
+      arm(wantStream ? streamFirstMs : plainMs, 'timeout before first byte');
+      // Overall cap for a stream that only ever sends keep-alive comments.
+      if (wantStream) cap = setTimeout(() => { finish({ kind: 'fail', soft: true, reason: 'timeout before first event' }); req.destroy(); }, plainMs);
+      if (onReq) onReq(() => { if (!done) { done = true; clearTimeout(timer); if (cap) clearTimeout(cap); } req.destroy(); });
       req.end(payload);
     });
   }
@@ -484,7 +506,7 @@ function createRouter(opts) {
         res.writeHead(r.status, { 'content-type': r.headers['content-type'] || 'application/json', 'content-length': r.body.length, 'x-aidevix-model': m.id });
         return res.end(r.body);
       }
-      markFail(m, r.reason || 'failed', r.headers);
+      markFail(m, r.reason || 'failed', r.headers, r.soft);
       trail.push(m.id + ':' + redact(r.reason || 'failed').replace(/[\s,]+/g, '_').slice(0, 60));
     }
 
@@ -667,25 +689,34 @@ function main() {
   const stateDir = defaultStateDir();
   const pidFile = path.join(stateDir, 'router.pid');
   const tokenFile = path.join(stateDir, 'router.token');
-  const token = crypto.randomBytes(24).toString('hex');
+  // Reuse an existing token (read-only here) so agents that are already open keep
+  // working across a restart; generate one only when none exists.
+  const existing = readToken(stateDir);
+  const token = /^[0-9a-f]{32,}$/.test(existing) ? existing : crypto.randomBytes(24).toString('hex');
   const cleanup = () => {
     try { if (fs.readFileSync(pidFile, 'utf8').trim().split(/\s+/)[0] === String(process.pid)) fs.unlinkSync(pidFile); } catch (_) { /* ignore */ }
-    try { if (readToken(stateDir) === token) fs.unlinkSync(tokenFile); } catch (_) { /* ignore */ }
   };
   const bye = () => { cleanup(); process.exit(0); };
   const r = createRouter({ token, onShutdown: bye });
+  // On the error path (e.g. EADDRINUSE because another router runs) NOTHING on disk is touched.
   r.server.on('error', (e) => {
     console.error('router: cannot listen on 127.0.0.1:' + port + ' (' + e.code + ')');
     process.exit(1);
   });
-  // Token first (0600), then listen: a healthy /health implies a readable token.
-  try {
-    fs.mkdirSync(stateDir, { recursive: true });
-    fs.writeFileSync(tokenFile, token, { mode: 0o600 });
-    try { fs.chmodSync(tokenFile, 0o600); } catch (_) { /* windows */ }
-  } catch (e) { console.error('router: cannot write token: ' + e.message); process.exit(1); }
+  const writeAtomic = (file, data, mode) => {
+    const tmp = file + '.' + process.pid + '.tmp';
+    fs.writeFileSync(tmp, data, { mode });
+    try { fs.chmodSync(tmp, mode); } catch (_) { /* windows */ }
+    fs.renameSync(tmp, file);
+  };
+  // Token + pidfile are written only once we really own the port. The callback is
+  // synchronous, so /health can never answer before the token is readable.
   r.server.listen(port, '127.0.0.1', () => {
-    try { fs.writeFileSync(pidFile, process.pid + ' ' + port); } catch (_) { /* ignore */ }
+    try {
+      fs.mkdirSync(stateDir, { recursive: true });
+      if (readToken(stateDir) !== token) writeAtomic(tokenFile, token, 0o600);
+      writeAtomic(pidFile, process.pid + ' ' + port, 0o644);
+    } catch (e) { console.error('router: cannot write state: ' + e.message); process.exit(1); }
     console.log('aidevix router listening on http://127.0.0.1:' + port + '/v1');
   });
   process.on('SIGINT', bye);

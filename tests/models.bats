@@ -452,3 +452,32 @@ PY
   run bash "$SELECTOR" --router bogus
   [ "$status" -eq 2 ]
 }
+
+# --- Ollama probe (curl stub) ---------------------------------------------
+stub_curl() {   # stub_curl <stdout> <exit-kodi>
+  mkdir -p "$BATS_TEST_TMPDIR/bin"
+  printf '#!/bin/sh\nprintf '"'"'%%b'"'"' "%s"\nexit %s\n' "$1" "$2" > "$BATS_TEST_TMPDIR/bin/curl"
+  chmod +x "$BATS_TEST_TMPDIR/bin/curl"
+  export PATH="$BATS_TEST_TMPDIR/bin:$PATH"
+  unset AIDEVIX_MODELS_NO_PROBE
+}
+
+@test "ollama probe: band Ollama (ulanish bor, /api/tags timeout) 'local' bo'ladi, 'ollama off' emas" {
+  stub_curl '\n000 0.000812' 28
+  AIDEVIX_UI_DUMP=1 run bash "$SELECTOR" --models
+  [[ "$output" != *"ollama off"* && "$output" != *"not pulled"* ]]
+  [[ "$output" == *"Qwen3 Coder (local)"*"local"* ]]
+}
+
+@test "ollama probe: ulanish yo'q (connect xatosi) -> 'ollama off'" {
+  stub_curl '\n000 0.000000' 7
+  AIDEVIX_UI_DUMP=1 run bash "$SELECTOR" --models
+  [[ "$output" == *"ollama off"* ]]
+}
+
+@test "ollama probe: ro'yxat keldi, model yuklanmagan -> 'not pulled'; yuklangan -> 'local'" {
+  stub_curl '{"models":[{"name":"qwen3-coder:latest"}]}\n200 0.001' 0
+  run bash "$SELECTOR" --models --list
+  [[ "$(grep -E ' qwen3-coder ' <<<"$output")" == *local* ]]
+  [[ "$(grep -E ' qwen3-coder-next ' <<<"$output")" == *"not pulled"* ]]
+}

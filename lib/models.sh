@@ -31,6 +31,7 @@ declare -gA P_URL=() P_KEY=() P_SIGNUP=()
 MODELS_LOADED=0
 OLLAMA_UP=0
 OLLAMA_TAGS=""
+OLLAMA_TAGS_UNKNOWN=0
 OLLAMA_PROBED=0
 # Joriy tanlov (menyu tafsiloti/status bar uchun KESHLANADI — fork'siz o'qiladi).
 AIDEVIX_SEL_MODEL=""
@@ -109,15 +110,28 @@ models_load() {
 }
 
 # models_probe_ollama — lokal Ollama ishlayaptimi va qaysi modellar yuklangan (BIR marta).
-# Kutish 1 soniya; AIDEVIX_MODELS_NO_PROBE=1 (testlar) — tekshirmaydi.
+# Ulanish 1 s, jami 4 s: band (generatsiya/model yuklash) Ollama /api/tags'ga sekin
+# javob beradi, lekin ULANISH muvaffaqiyatli bo'lsa u ISHLAYAPTI — ro'yxati noma'lum
+# (OLLAMA_TAGS_UNKNOWN=1) va modellar "lokal" deb ko'rsatiladi.
+# AIDEVIX_MODELS_NO_PROBE=1 (testlar) — tekshirmaydi.
 models_probe_ollama() {
   if (( OLLAMA_PROBED )); then return 0; fi
-  OLLAMA_PROBED=1; OLLAMA_UP=0; OLLAMA_TAGS=""
+  OLLAMA_PROBED=1; OLLAMA_UP=0; OLLAMA_TAGS=""; OLLAMA_TAGS_UNKNOWN=0
   [[ -z "${AIDEVIX_MODELS_NO_PROBE:-}" ]] || return 0
-  local base="${P_URL[ollama]:-}"
+  local base="${P_URL[ollama]:-}" out="" rc=0 meta="" tconn
   if [[ -z "$base" ]] || ! command -v curl >/dev/null 2>&1; then return 0; fi
-  OLLAMA_TAGS="$(curl -fsS -m 1 "${base%/v1}/api/tags" 2>/dev/null || true)"
-  if [[ -n "$OLLAMA_TAGS" ]]; then OLLAMA_UP=1; fi
+  # Oxirgi qator: "<http_code> <time_connect>" (timeout bo'lsa ham chiqadi).
+  out="$(curl -sS --noproxy '*' --connect-timeout 1 -m 4 -w $'\n%{http_code} %{time_connect}' \
+         "${base%/v1}/api/tags" 2>/dev/null)" || rc=$?
+  meta="${out##*$'\n'}"
+  out="${out%$'\n'*}"
+  tconn="${meta#* }"
+  if (( rc == 0 )) && [[ "${meta%% *}" == "200" && -n "$out" ]]; then
+    OLLAMA_UP=1; OLLAMA_TAGS="$out"
+  elif [[ "$tconn" =~ ^[0-9]+([.,][0-9]+)?$ && ! "$tconn" =~ ^0+([.,]0+)?$ ]]; then
+    # TCP ulanish bo'ldi, lekin /api/tags kech javob berdi — Ollama band, ishlayapti.
+    OLLAMA_UP=1; OLLAMA_TAGS_UNKNOWN=1
+  fi
   return 0
 }
 
@@ -131,6 +145,7 @@ models_status_v() {
   elif [[ "$__p" == "ollama" ]]; then
     models_probe_ollama
     if (( ! OLLAMA_UP )); then __s="ollama_off"
+    elif (( OLLAMA_TAGS_UNKNOWN )); then __s="local"
     elif [[ "$OLLAMA_TAGS" == *"\"name\":\"${__m}:"* || "$OLLAMA_TAGS" == *"\"name\":\"${__m}\""* ]]; then __s="local"
     else __s="not_pulled"; fi
   fi

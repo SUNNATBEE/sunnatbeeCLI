@@ -101,12 +101,12 @@ models_load() {
     ord[j]="$i"
   done
   local -a o_id=() o_prov=() o_model=() o_label=() o_ctx=() o_prio=() o_desc=()
-  for tmp in "${ord[@]}"; do
+  for tmp in ${ord[@]+"${ord[@]}"}; do
     o_id+=("${M_ID[tmp]}"); o_prov+=("${M_PROV[tmp]}"); o_model+=("${M_MODEL[tmp]}")
     o_label+=("${M_LABEL[tmp]}"); o_ctx+=("${M_CTX[tmp]}"); o_prio+=("${M_PRIO[tmp]}"); o_desc+=("${M_DESC[tmp]}")
   done
-  M_ID=("${o_id[@]}"); M_PROV=("${o_prov[@]}"); M_MODEL=("${o_model[@]}")
-  M_LABEL=("${o_label[@]}"); M_CTX=("${o_ctx[@]}"); M_PRIO=("${o_prio[@]}"); M_DESC=("${o_desc[@]}")
+  M_ID=(${o_id[@]+"${o_id[@]}"}); M_PROV=(${o_prov[@]+"${o_prov[@]}"}); M_MODEL=(${o_model[@]+"${o_model[@]}"})
+  M_LABEL=(${o_label[@]+"${o_label[@]}"}); M_CTX=(${o_ctx[@]+"${o_ctx[@]}"}); M_PRIO=(${o_prio[@]+"${o_prio[@]}"}); M_DESC=(${o_desc[@]+"${o_desc[@]}"})
   MODELS_LOADED=1
 }
 
@@ -356,7 +356,7 @@ models_menu() {
   # --- TEST SEAM: bitta kadr STDOUT'ga
   if [[ -n "${AIDEVIX_UI_DUMP:-}" ]]; then
     models_frame "$cur" "$sel"
-    printf '%s\n' "${MODELS_OUT[@]}"
+    printf '%s\n' ${MODELS_OUT[@]+"${MODELS_OUT[@]}"}
     return 0
   fi
 
@@ -413,7 +413,7 @@ models_menu_tty() {
   while (( ! done )); do
     models_frame "$cur" "$sel"
     frame=$'\033[?2026h\033[H'
-    for L in "${MODELS_OUT[@]}"; do frame+=$'\r\033[K'"$L"$'\n'; done
+    for L in ${MODELS_OUT[@]+"${MODELS_OUT[@]}"}; do frame+=$'\r\033[K'"$L"$'\n'; done
     frame+=$'\033[J\033[?2026l'
     printf '%s' "$frame" >/dev/tty
     # Sentinel 'x': buyruq-almashtirish oxirgi \n ni yeb qo'ymasin (Ctrl+J = Enter).

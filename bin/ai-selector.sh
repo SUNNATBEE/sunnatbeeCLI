@@ -22,6 +22,29 @@
 #   2   — noto'g'ri argument
 #   127 — kerakli buyruq (fzf yoki tanlangan agent) topilmadi
 
+# shellcheck disable=SC2154  # ICO_* o'zgaruvchilari lib/ui.sh'da (ui_icons_set) to'ldiriladi
+
+# --- Zamonaviy bash'ni afzal ko'rish (bash >= 4) --------------------------
+# macOS'da tizim bash'i 3.2 (GPLv3 sababli yangilanmaydi). CLI 3.2 da ham ishlaydi
+# (lib/compat.sh), lekin Homebrew/MacPorts/Nix bash'i bor bo'lsa — tezroq va
+# to'liq yo'l bo'lgani uchun SHUNGA o'tamiz. Faqat to'g'ridan-to'g'ri
+# ishga tushirilganda (source qilinganda emas) va halqadan himoya bilan.
+#   AIDEVIX_NO_REEXEC=1 — o'tishni o'chiradi (3.2 yo'lini sinash uchun).
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]] && (( BASH_VERSINFO[0] < 4 )) \
+   && [[ -z "${AIDEVIX_REEXEC:-}" && -z "${AIDEVIX_NO_REEXEC:-}" ]]; then
+  # Eng so'nggi nomzod — PATH'dagi `bash` (joriydan farq qilsa).
+  __aidevix_pb="$(command -v bash 2>/dev/null || true)"
+  for __aidevix_b in /opt/homebrew/bin/bash /usr/local/bin/bash /opt/local/bin/bash \
+                     /run/current-system/sw/bin/bash "$HOME/.nix-profile/bin/bash" \
+                     "$__aidevix_pb"; do
+    [[ -n "$__aidevix_b" && -x "$__aidevix_b" && "$__aidevix_b" != "$BASH" ]] || continue
+    if "$__aidevix_b" -c '(( BASH_VERSINFO[0] >= 4 ))' >/dev/null 2>&1; then
+      AIDEVIX_REEXEC=1 exec "$__aidevix_b" "$0" "$@"
+    fi
+  done
+  unset __aidevix_pb __aidevix_b
+fi
+
 set -Eeuo pipefail
 
 # --- Loyiha ildizini aniqlash (symlink orqali chaqirilsa ham) -------------
@@ -931,7 +954,7 @@ augment_tool_path() {
     done <"$BIN_DIR_CACHE"
   fi
 
-  for d in "${dirs[@]}"; do
+  for d in ${dirs[@]+"${dirs[@]}"}; do
     # Windows-shakldagi yo'l (masalan `C:\Users\...` — npm config get prefix
     # Git Bash'da shunday qaytaradi) PATH'ga to'g'ridan-to'g'ri qo'shilsa, ":"
     # ajratgich "C:" ni bo'lib yuboradi va `\Users\...` degan buzuq yozuv hosil
@@ -980,7 +1003,7 @@ locate_binary() {
   for d in "$HOME/AppData/Roaming/Python"/Python*/Scripts; do
     [[ -d "$d" ]] && cands+=("$d")
   done
-  for d in "${cands[@]}"; do
+  for d in ${cands[@]+"${cands[@]}"}; do
     [[ -d "$d" ]] || continue
     for cand in "$d/$binary" "$d/$binary.exe" "$d/$binary.cmd"; do
       [[ -x "$cand" ]] || continue
@@ -1215,6 +1238,7 @@ detail_lines() {
   ui_kv_v kv "$DL_L_CAT" "${UI_TEXT}${tmp}${UI_R}"; DETAIL+=("$kv")
   ui_trunc_v tmp "$provider" $(( iw - 11 ))
   ui_kv_v kv "$DL_L_PROV" "${UI_TEXT}${tmp}${UI_R}"; DETAIL+=("$kv")
+  local __al __ai
   smap_get_v __al AUTH_LBL "$authclass" "—"
   smap_get_v __ai AUTH_ICO "$authclass"
   ui_trunc_v tmp "$__al" $(( iw - 13 ))
@@ -1269,7 +1293,7 @@ preview_agent() {
     [[ "$n" == "$name" ]] || continue
     detail_lines "$n" "$d" "$b" "$c" "$ins" "$cat" "$st" "$a" "$u" "$ac" "$pr" "$width"
     printf '\n'
-    for L in "${DETAIL[@]}"; do printf ' %s\n' "$L"; done
+    for L in ${DETAIL[@]+"${DETAIL[@]}"}; do printf ' %s\n' "$L"; done
     return 0
   done < <(tr '\t' '\037' <"$datafile")
 }
@@ -1600,7 +1624,7 @@ select_with_arrows() {
   local _p
   for _k in "${!r_prov[@]}"; do
     _p="${r_prov[_k]}"
-    [[ -n "$_p" ]] && ! smap_has PROV_MV "$_p" || continue
+    if [[ -z "$_p" ]] || smap_has PROV_MV "$_p"; then continue; fi
     smap_set PROV_MV "$_p" "$(provider_model_var "$_p")"
     smap_set PROV_KV "$_p" "$(provider_key_var "$_p")"
   done
@@ -1809,7 +1833,7 @@ select_with_arrows() {
     # shunda maketni TTY'siz (testda) tekshirib bo'ladi.
     if [[ -n "${AIDEVIX_UI_DUMP:-}" ]]; then
       local L
-      for L in "${out[@]}"; do printf '%s\n' "$L"; done
+      for L in ${out[@]+"${out[@]}"}; do printf '%s\n' "$L"; done
       return 0
     fi
     # BITTA yozuv (write) bilan chizamiz. Ilgari har qator ALOHIDA printf bilan
@@ -1824,7 +1848,7 @@ select_with_arrows() {
     # \033[J — kadr oxirida pastda qolgan eski qatorlarni tozalaydi (terminal
     # kichrayganda ular "arvoh" bo'lib qolardi).
     local L frame=$'\033[?2026h\033[H'
-    for L in "${out[@]}"; do frame+=$'\r\033[K'"$L"$'\n'; done
+    for L in ${out[@]+"${out[@]}"}; do frame+=$'\r\033[K'"$L"$'\n'; done
     frame+=$'\033[J\033[?2026l'
     printf '%s' "$frame" >/dev/tty
   }
@@ -2565,7 +2589,7 @@ doctor() {
   # shellcheck disable=SC2206
   local -a pdirs=($PATH)
   IFS="$oldifs"
-  for pd in "${pdirs[@]}"; do
+  for pd in ${pdirs[@]+"${pdirs[@]}"}; do
     [[ -n "$pd" && -d "$pd" ]] || continue
     for shim in "$pd/aidevix" "$pd/aidevix.cmd"; do
       [[ -f "$shim" ]] || continue

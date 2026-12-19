@@ -28,6 +28,35 @@ function isWslBash(p) {
   );
 }
 
+// Berilgan bash'ning bosh versiyasi (masalan 3 yoki 5); aniqlab bo'lmasa 0.
+function bashMajor(p) {
+  const r = spawnSync(p, ['-c', 'echo "${BASH_VERSINFO[0]}"'], { encoding: 'utf8' });
+  const n = parseInt((r.stdout || '').trim(), 10);
+  return r.status === 0 && Number.isFinite(n) ? n : 0;
+}
+
+// Unix (macOS/Linux): bash >= 4 ni afzal ko'ramiz. macOS'da `which bash` odatda
+// tizim bash'i 3.2 ni beradi, Homebrew bash'i (/opt/homebrew/bin/bash) esa
+// yo'lda bo'lmasligi mumkin. Skript 3.2 da ham ishlaydi (lib/compat.sh), lekin
+// zamonaviy bash tezroq. Topilmasa null — odatiy qidiruv davom etadi.
+function findModernBash() {
+  const cands = [
+    '/opt/homebrew/bin/bash', '/usr/local/bin/bash', '/opt/local/bin/bash',
+    '/run/current-system/sw/bin/bash',
+  ];
+  const probe = spawnSync('which', ['-a', 'bash'], { encoding: 'utf8' });
+  if (probe.status === 0 && probe.stdout) {
+    for (const line of probe.stdout.split(/\r?\n/)) if (line.trim()) cands.push(line.trim());
+  }
+  const seen = new Set();
+  for (const c of cands) {
+    if (seen.has(c)) continue;
+    seen.add(c);
+    if (fs.existsSync(c) && bashMajor(c) >= 4) return c;
+  }
+  return null;
+}
+
 // bash'ni topish. Windows'da AVVAL Git for Windows joylari (WSL bilan
 // adashmaslik uchun), so'ng PATH. Unix'da avval PATH.
 function findBash() {
@@ -44,6 +73,12 @@ function findBash() {
   // Windows: Git Bash birinchi navbatda.
   for (const c of gitCandidates) {
     if (c && fs.existsSync(c)) return c;
+  }
+
+  // macOS/Linux: avval zamonaviy (>= 4) bash. AIDEVIX_NO_REEXEC=1 — o'chiradi.
+  if (!win && !process.env.AIDEVIX_NO_REEXEC) {
+    const modern = findModernBash();
+    if (modern) return modern;
   }
 
   // PATH'da bash bormi? (which/where o'rniga spawnSync bilan tekshiramiz)

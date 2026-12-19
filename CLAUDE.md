@@ -10,7 +10,7 @@ o'qiydi, `fzf` (yoki raqamli) menyu ko'rsatadi, tanlangan agentni ishga tushirad
 o'rnatilmagan bo'lsa — ruxsat so'rab o'rnatadi. Sof **Bash** loyihasi (build yo'q).
 
 - Til: manba matnlar **o'zbekcha** (standart). **i18n** orqali inglizcha ham qo'llab-quvvatlanadi (`AIDEVIX_LANG=en` yoki `LANG`). Qarang `lib/i18n.sh`.
-- Platformalar: Linux, macOS, Windows (Git Bash / MINGW64).
+- Platformalar: Linux, macOS, Windows (Git Bash / MINGW64). **bash 3.2 (stock macOS) ham ishlaydi** — qarang `lib/compat.sh` va quyidagi "bash 3.2 qoidalari".
 - Buyruq nomi: `aidevix`.
 
 ## Fayl xaritasi
@@ -19,8 +19,9 @@ o'rnatilmagan bo'lsa — ruxsat so'rab o'rnatadi. Sof **Bash** loyihasi (build y
 | `bin/ai-selector.sh` | **Asosiy skript** (~2850 qator). Barcha mantiq shu yerda: menyu, parsing, o'rnatish, doctor, auto-update. |
 | `lib/ui.sh` | **Dizayn tizimi** — butun interfeysning yagona manbai. (1) IKONKALAR: uch pog'ona `nerd`/`unicode`/`ascii`, `ui_icons_detect` avtomatik aniqlaydi (fontconfig · macOS shrift papkasi · Windows reyestri), natija keshlanadi; (2) SEMANTIK RANGLAR: `UI_OK/WARN/ERR/INFO/AI/MUTED/FAINT/TEXT/BRAND` (256 → 16 → rangsiz); (3) LAYOUT: `ui_vislen/ui_pad/ui_trunc` (ANSI'ni hisobga oladi), `ui_rule`, `ui_kv`, `ui_badge`, `ui_notice`, `ui_header`, `ui_footer`, `ui_statusbar`, `ui_bar`, `ui_deemoji_v`. **Har birining `_v` (fork'siz) varianti bor** — tsiklda `$(...)` ISHLATMA. `UI_FD` chiqish oqimini boshqaradi (2 std, `--list`/`--doctor` uchun 1). |
 | `lib/common.sh` | Umumiy yordamchilar: `log_*` (+`log_step`), `die`, `require_cmd`, `panel` (→`ui_notice` qobig'i), `banner`/`banner_full`, `spin_run`, `ui_launch`, `tool_hint`, `open_url`. STDERR'ga yozadi. `lib/i18n.sh` va `lib/ui.sh` ni `source` qiladi. |
+| `lib/compat.sh` | **bash 3.2 moslik qatlami**: `AIDEVIX_MODERN_BASH` (1 = bash >= 4), `lower_v` (`${x,,}` o'rnida), `smap_set/get_v/has/clear` (kichik kalit→qiymat jadvallari, assotsiativ massiv o'rniga). `lib/i18n.sh` source qiladi. |
 | `lib/i18n.sh` | **Ko'p tillilik (i18n)** — `aidevix_detect_lang` (AIDEVIX_LANG > LANG/LC_* > uz), `t()` gettext-uslubidagi lookup. Manba o'zbekcha = kalit; tarjima topilmasa o'zbekchaga qaytadi. |
-| `lib/i18n/en.sh` | Inglizcha tarjima katalogi (`MSG_EN["uz manba"]="en"`). Faqat "en" rejimida yuklanadi. Yangi `t "..."` qo'shsang — kalitni shu yerga ham qo'sh. |
+| `lib/i18n/en.sh` | Inglizcha tarjima katalogi (`MSG_EN["uz manba"]="en"`; format O'ZGARMAGAN — bash >= 4 da `source` qilinadi, bash 3.2 da `aidevix_load_catalog` har qatorni o'qib parallel massivlarga yozadi, shuning uchun HAR qator aynan `MSG_EN["..."]="..."` ko'rinishida, bir qatorda bo'lsin). Faqat "en" rejimida yuklanadi. Yangi `t "..."` qo'shsang — kalitni shu yerga ham qo'sh. |
 | `config/models.conf` | Bepul KODLASH modellari katalogi: `ID\|PROVIDER\|MODEL\|LABEL\|CONTEXT\|PRIORITY\|DESC` (7 maydon) + `#@provider NOM\|BASE_URL\|KALIT_ENV\|SIGNUP_URL` qatorlari (bash VA router ikkalasi o'qiydi). Foydalanuvchi: `~/.config/ai-cli/models.conf` (bir xil ID — foydalanuvchiniki ustun). |
 | `lib/models.sh` | `--models` menyusi (`models_menu`, `models_frame`, `AIDEVIX_UI_DUMP` seam), `--models --list`, `--model`, router boshqaruvi (`router_start/stop/status/logs`, `router_ensure`) va agentga ulash (`apply_model_to_launch` — faqat `MODEL_COMPAT_AGENTS`="qwen aider"). Tanlov `$STATE_DIR/model` (fayl yo'q = model tanlanmagan = xulq O'ZGARMAYDI). Test seam'lar: `AIDEVIX_MODELS_NO_PROBE=1` (Ollama tekshiruvi yo'q), `AIDEVIX_ROUTER_NO_START=1`, `AIDEVIX_MODELS_CONF`. |
 | `bin/aidevix-router.js` | OpenAI-mos fallback router (Node >=14, bog'liqliksiz): 429/402/5xx/timeout -> model sovitiladi (Retry-After, 60s->1h), keyingisiga o'tadi; sovish tugagach qaytadi; stream'da fallback faqat birinchi baytdan oldin; lokal provayder (localhost/127.0.0.1/::1) — `AIDEVIX_ROUTER_LOCAL_TIMEOUT` (300s) + yumshoq 30s sovish; bulut — `AIDEVIX_ROUTER_TIMEOUT` (90s); hamma model soviyotganda faqat timeout bilan sovigan model bir marta qayta sinaladi (bittadan); holat `router-state.json`, log `router.log`, token `router.token` (0600, restartda saqlanadi). Testlar: `tests/router.test.js` (`npm run test:router`). |
@@ -33,10 +34,10 @@ o'rnatilmagan bo'lsa — ruxsat so'rab o'rnatadi. Sof **Bash** loyihasi (build y
 | `scripts/` | `demo.sh` (deterministik, non-interaktiv demo) + `record-demo.sh` (asciinema→agg→`assets/demo.gif`). |
 | `assets/demo.svg` | README demo posteri (statik). `log.jpg` — AD logosi. |
 | `README.md` / `README.en.md` | O'zbekcha / inglizcha hujjat (til almashtirgich tepada). |
-| `install.sh` | Lokal o'rnatish (symlink → `~/.local/bin`, rc zaxira, idempotent, sudosiz). |
+| `install.sh` | Lokal o'rnatish (wrapper → `~/.local/bin` (zamonaviy bash'ni afzal ko'radi), rc zaxira, idempotent, sudosiz). rc fayl: `detect_shell_rc` (macOS+bash → `~/.bash_profile`, Linux+bash → `~/.bashrc`, zsh → `~/.zshrc`, fish → `conf.d/aidevix.fish`, boshqa → `~/.profile`); `detect_os`/`detect_shell_kind` (`AIDEVIX_FORCE_OS` — test seam); `print_next_steps` (platformaga mos yakuniy xabar). `source` qilinsa `main` ishlamaydi. |
 | `bootstrap.sh` | `curl \| bash` bitta-buyruqli o'rnatuvchi (repo'ni `~/.ai-cli`ga klonlaydi). |
-| `uninstall.sh` | O'chirish. |
-| `tests/` | Bats testlari (`*.bats`, `test_helper.bash`, `fixtures/`). Qarang `tests/README.md`. |
+| `uninstall.sh` | O'chirish (barcha rc variantlari + fish snippet). |
+| `tests/` | Bats testlari (`*.bats`, `test_helper.bash`, `fixtures/`). Qarang `tests/README.md`. `tests/compat_bash32.sh` — bash 3.2 smoke-testi (CLI + install/uninstall zsh/bash/fish, `make test-compat`). `install_shell.bats`, `reexec.bats` — rc tanlash va zamonaviy-bash qorovuli. |
 | `server/` | **Global statistika backend'i** (alohida Node loyihasi, npm paketiga kirmaydi). Fastify 5 + ioredis + `@fastify/rate-limit`; Redis sorted-set'lari (`ZINCRBY`/`ZREVRANGE`). Endpoint'lar: `POST /v1/events`, `GET /v1/stats`, `GET /health`. Railway'ga Dockerfile + `railway.json` bilan deploy. Testlar: `node --test` (ioredis-mock). CI: `.github/workflows/server-ci.yml` (faqat `server/**`). Klyent (aidevix) integratsiyasi hali ulanmagan — opt-in bo'lib qo'shiladi. |
 | `VERSION` | Yagona haqiqat manbai (SemVer). Release teg `vX.Y.Z` shunga mos bo'lishi shart. |
 | `.github/workflows/ci.yml` | CI: shellcheck · `bash -n` · agents.conf validatsiya · bats. |
@@ -85,6 +86,8 @@ o'rnatilmagan bo'lsa — ruxsat so'rab o'rnatadi. Sof **Bash** loyihasi (build y
 | `AIDEVIX_FZF_PREVIEW` | `1` — fzf preview'ni majburan yoqadi (Windows/MSYS'da std o'chiq, cygwin fork xatosi uchun). |
 | `AIDEVIX_NO_AUTOUPDATE=1` | Avtomatik yangilanish (git), npm eslatmasi **va** agentni avtomatik yangilash (`maybe_autoupdate_agent`)ni o'chiradi. |
 | `AIDEVIX_UPDATE_INTERVAL` | Tekshirish oralig'i (sekund, std 10800) — aidevix git auto-update, npm tekshiruvi **va** agentni avtomatik yangilash throttle'i. |
+| `AIDEVIX_NO_REEXEC` | `1` — `ai-selector.sh`/wrapper/`cli.js` zamonaviy bash'ga o'tmaydi (bash 3.2 yo'lini sinash uchun). `AIDEVIX_REEXEC` — ichki halqa qorovuli, qo'lda bermang. |
+| `AIDEVIX_FORCE_COMPAT` | `1` — bash 5 da ham 3.2 yo'lini (lib/compat.sh) majburlaydi (testlar). `AIDEVIX_FORCE_OS` (`darwin`/`linux`/`windows`) — install.sh uchun test seam. |
 | `CI=1` | Animatsiya + auto_update **+ global statistika** o'chiq. |
 | `NO_COLOR` / `AI_NO_ANIM` | Rang / animatsiyani o'chiradi. |
 | `AIDEVIX_GLOBAL_STATS` | Global statistika opt-in (`1`/`0`) — `GLOBAL_OPTIN_FILE`dan ustun. |
@@ -101,15 +104,17 @@ bats tests/foo.bats   # bitta fayl
 ```
 
 ## Tez-tez uchraydigan tuzoqlar (gotchas)
-- **`declare -A X` YETARLI EMAS — `declare -gA X=()` yoz.** Ikki xil tuzoq bir joyda:
-  (1) **`-g`** — bu fayllar funksiya ichidan ham `source` qilinadi (testlarda
-  `load_selector`, ishlab chiqarishda `aidevix_set_lang`). `-g` bo'lmasa massiv
-  o'sha funksiyaga LOKAL bo'lib qoladi va chiqishda yo'qoladi; keyin
-  `${MSG_EN[$kalit]}` assotsiativ emas, INDEKSLI massiv sifatida o'qilib kalitni
-  ARIFMETIK hisoblashga urinadi ("syntax error: operand expected") — tarjima jim
-  ishlamay qo'yadi. (2) **`=()`** — e'lon qilib qiymat bermaslik `set -u` ostida
-  `${#X[@]}` ni "unbound variable" qiladi va skript JIMGINA 1 kod bilan
-  to'xtaydi (aynan shu sabab `aidevix --lang en` hech narsa chiqarmasdi).
+- **bash 3.2 qoidalari (stock macOS).** Quyidagilarni ISHLATMA — 3.2 da yo'q: `declare -A/-g/-n`,
+  `local -A`, `${x,,}`/`${x^^}`, `mapfile`/`readarray`, `|&`, `&>>`, `;;&`, `{fd}<>`,
+  `printf -v 'arr[i]'` (massiv elementiga), `read -t 0.5` (kasr), `[[ -v x ]]`.
+  O'rniga: **ikonkalar** — `${ICO_<nom>}` (oddiy o'zgaruvchilar, `ui_icons_set`), **kalit→qiymat
+  jadvallari** — `smap_set/smap_get_v/smap_has/smap_clear` (lib/compat.sh), **kichik harf** —
+  `lower_v`, **bo'sh massiv** `set -u` ostida — `${a[@]+"${a[@]}"}`. Inglizcha katalog bash >= 4
+  da haqiqiy `MSG_EN` assotsiativ massivi (`t_v` fork'siz, tez), 3.2 da esa `__MSG_K/__MSG_V` +
+  uzunlik bo'yicha guruhlar (`aidevix_msg_en_v`) — ikkala yo'l ham fork'siz. 3.2 da
+  `x="$(cmd)" || rc=$?` ERR tutqichini baribir ishga tushiradi — chiqish kodini `$(...)`
+  ICHIDA ol (`models_probe_ollama`ga qarang). Tekshirish: `make test-compat` va
+  `PATH=<bash3.2 symlink dir>:$PATH AIDEVIX_NO_REEXEC=1 bats tests/`.
 - **Nom orqali qaytaruvchi funksiyalarda ichki lokal `__` bilan boshlanadi.**
   `printf -v "$__v"` chaqiruvchi bergan NOMGA yozadi; ichki `local s` chaqiruvchi
   ham `s` deb atagan bo'lsa, natija unga YETIB BORMAYDI. Shu sabab `trim()` jim

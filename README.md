@@ -207,6 +207,13 @@ Qaysi dasturda ishlayotganingizga qarab quyidagilardan **birini** nusxalab,
 curl -fsSL https://raw.githubusercontent.com/SUNNATBEE/sunnatbeeCLI/main/bootstrap.sh | bash
 ```
 
+> 🍎🐧 **macOS va Linux — qo'shimcha sozlash kerak emas.** Stock macOS'dagi
+> eski `bash 3.2` ham qo'llab-quvvatlanadi (Homebrew'siz ham ishlaydi); Homebrew/MacPorts
+> `bash`i (>= 4) bor bo'lsa — avtomatik shu ishlatiladi. O'rnatuvchi shell'ingizga mos
+> faylni tanlaydi: macOS + bash → `~/.bash_profile`, Linux + bash → `~/.bashrc`,
+> zsh → `~/.zshrc`, fish → `~/.config/fish/conf.d/aidevix.fish`, boshqalar → `~/.profile`.
+> O'rnatgach **yangi terminal oching** (yoki `source <fayl>`).
+
 <sub>`curl` yo'q bo'lsa, `wget` bilan:</sub>
 
 ```bash
@@ -259,7 +266,7 @@ Yuqoridagi buyruq qaysi terminalda bo'lsa ham, hamma narsani **avtomatik** bajar
 
 1. 📥 Loyihani `~/.ai-cli` papkasiga yuklab oladi
 2. 🔍 Kerakli dasturlarni tekshiradi va **`fzf`'ni avtomatik o'rnatadi** (chiroyli menyu uchun)
-3. 💾 `~/.bashrc` / `~/.zshrc` faylini **zaxiralaydi** (xavfsizlik uchun)
+3. 💾 Shell sozlama faylini (`~/.bash_profile` / `~/.bashrc` / `~/.zshrc` / fish `conf.d`) **zaxiralaydi** (xavfsizlik uchun)
 4. 🔗 `aidevix` buyrug'ini o'rnatadi (+ Windows uchun `aidevix.cmd` / `aidevix.ps1`)
 5. ⚙️ Agentlar ro'yxatini `~/.config/ai-cli/` ga ko'chiradi
 6. ⌨️ `PATH` va avtomatik to'ldirishni (completion) sozlaydi

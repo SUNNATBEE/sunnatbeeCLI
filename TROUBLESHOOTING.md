@@ -49,8 +49,9 @@ U sizga ko'rsatadi:
 **Yechim — terminalni qaytadan oching.** Ko'pincha shu yetadi. Bo'lmasa:
 
 ```bash
-source ~/.bashrc      # bash uchun
-source ~/.zshrc       # zsh uchun
+source ~/.bash_profile  # macOS + bash uchun (Linux + bash: source ~/.bashrc)
+source ~/.zshrc         # zsh uchun
+source ~/.config/fish/conf.d/aidevix.fish   # fish uchun
 ```
 
 Hali ham yo'qmi? Qaytadan o'rnating:

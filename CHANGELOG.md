@@ -7,7 +7,27 @@ loyiha [Semantik versiyalash](https://semver.org/lang/uz/) (SemVer)ga amal qilad
 
 ## [Nashr qilinmagan]
 
+### Tuzatildi
+- **macOS va Linux'da `aidevix` buyrug'i ishlaydi (stock macOS'da ham).** Ilgari macOS'ning
+  tizim `bash 3.2`'sida `install.sh` va `aidevix` umuman ishlamasdi
+  (`declare: -g: invalid option`, assotsiativ massivlar, `${x,,}`, `set -u` ostida bo'sh massiv).
+  Endi butun CLI (`bin/ai-selector.sh`, `lib/*.sh`, `install.sh`, `bootstrap.sh`, `uninstall.sh`)
+  bash 3.2 da ishlaydi: yangi `lib/compat.sh` (`smap_*`, `lower_v`), ikonkalar `ICO_<nom>`
+  o'zgaruvchilarida, inglizcha katalog 3.2 da uzunlik bo'yicha guruhlangan massivlarda
+  (bash >= 4 da avvalgidek `MSG_EN` — tezlik o'zgarmadi, `t_v` fork'siz).
+- Zamonaviy bash afzal: `ai-selector.sh` boshida bash < 4 bo'lsa Homebrew/MacPorts/Nix
+  (`/opt/homebrew/bin/bash`, ...) bash'ga `exec` qiladi (`AIDEVIX_REEXEC` halqa qorovuli,
+  `AIDEVIX_NO_REEXEC=1` o'chiradi); `aidevix` wrapper'i va npm `bin/cli.js` ham xuddi shunday.
+- `install.sh`: to'g'ri rc fayl — macOS + bash → `~/.bash_profile` (Terminal login shell;
+  mavjud `~/.bashrc` ham yuklanadi, ikkilanmasdan), Linux + bash → `~/.bashrc`, zsh →
+  `~/.zshrc`, fish → `~/.config/fish/conf.d/aidevix.fish` (ilgari `~/.profile` — fish uni
+  o'qimaydi), qolganlari → `~/.profile`. `uninstall.sh` hammasini olib tashlaydi.
+- Yakuniy xabar macOS/Linux'da "yangi terminal oching" deydi (Git Bash matni faqat Windows'da).
+- macOS/Linux'da keraksiz `aidevix.cmd`/`aidevix.ps1` yozilmaydi (Windows'da avvalgidek).
+
 ### Qo'shildi
+- Testlar: `tests/install_shell.bats`, `tests/reexec.bats`, bash 3.2 smoke-testi
+  `tests/compat_bash32.sh` (`make test-compat` / `npm run test:compat`).
 - **Bepul KODLASH modellari katalogi** — `config/models.conf` (format
   `ID|PROVIDER|MODEL|LABEL|CONTEXT|PRIORITY|DESC`; provayderlar `#@provider`
   qatorlarida): Nemotron 3 Ultra, Kimi K3.1 Pro, GLM-5.3, Qwen4, MiniMax,

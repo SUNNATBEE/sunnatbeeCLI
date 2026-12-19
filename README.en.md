@@ -173,6 +173,13 @@ Before installing, make sure you have:
 curl -fsSL https://raw.githubusercontent.com/SUNNATBEE/sunnatbeeCLI/main/bootstrap.sh | bash
 ```
 
+> 🍎🐧 **macOS and Linux work out of the box — no extra setup.** The old `bash 3.2`
+> that ships with stock macOS is supported (no Homebrew needed); if a Homebrew/MacPorts
+> `bash` (>= 4) is present, it is used automatically. The installer picks the right
+> file for your shell: macOS + bash → `~/.bash_profile`, Linux + bash → `~/.bashrc`,
+> zsh → `~/.zshrc`, fish → `~/.config/fish/conf.d/aidevix.fish`, others → `~/.profile`.
+> After installing, **open a new terminal** (or `source <file>`).
+
 <sub>No `curl`? Use `wget`:</sub>
 
 ```bash
@@ -219,7 +226,7 @@ The one-liner above does everything **automatically**:
 
 1. 📥 Clones the project into `~/.ai-cli`
 2. 🔍 Checks prerequisites and **installs `fzf` automatically**
-3. 💾 **Backs up** `~/.bashrc` / `~/.zshrc`
+3. 💾 **Backs up** your shell config (`~/.bash_profile` / `~/.bashrc` / `~/.zshrc` / fish `conf.d`)
 4. 🔗 Installs the `aidevix` command (+ `aidevix.cmd` / `aidevix.ps1` on Windows)
 5. ⚙️ Copies the agent list into `~/.config/ai-cli/`
 6. ⌨️ Sets up `PATH` and shell completion

@@ -171,6 +171,11 @@ _ensure_fzf() {
     log_success "$(t "fzf topildi: %s" "$(command -v fzf)")"
     return 0
   fi
+  # ~/.local/bin hali PATH'da bo'lmasligi mumkin (yangi o'rnatilgan fzf) — qayta yuklamaymiz.
+  local f
+  for f in "$BIN_DIR/fzf" "$BIN_DIR/fzf.exe"; do
+    if [[ -x "$f" ]]; then log_success "$(t "fzf topildi: %s" "$f")"; return 0; fi
+  done
 
   log_info "$(t "fzf topilmadi — chiroyli menyu uchun avtomatik o'rnatamiz...")"
 
@@ -396,11 +401,12 @@ install_user_config() {
 # o'rnatish baytma-bayt bir xil natija beradi). Sof awk (BSD/GNU/mawk).
 strip_block() {
   awk -v b="$MARK_BEGIN" -v e="$MARK_END" '
-    skip { if ($0 == e) skip = 0; next }
-    $0 == b { skip = 1; if (pend > 0) pend--; next }
-    $0 ~ /^[ \t]*$/ { pend++; next }
-    { while (pend > 0) { print ""; pend-- } print }
-    END { while (pend > 0) { print ""; pend-- } }
+    { line = $0; sub(/\r$/, "", line) }          # CRLF fayllar (Git Bash + Notepad)
+    skip { if (line == e) skip = 0; next }
+    line == b { skip = 1; if (pend > 0) pend--; next }
+    line ~ /^[ \t]*$/ { held[++pend] = $0; next }
+    { for (i = 1; i <= pend; i++) print held[i]; pend = 0; print }
+    END { for (i = 1; i <= pend; i++) print held[i] }
   ' "$1"
 }
 
@@ -414,31 +420,37 @@ remove_block_inplace() {
   backup_file "$f"
   tmp="$(mktemp)"
   strip_block "$f" >"$tmp"
-  if [[ ! -L "$f" ]] && ! grep -q '[^[:space:]]' "$tmp"; then
-    rm -f -- "$f"
-  else
-    cat "$tmp" >"$f"
-  fi
+  cat "$tmp" >"$f"
   rm -f -- "$tmp"
 }
 
-# migrate_old_blocks <tanlangan-fayl> — eski versiyalar bloki boshqa faylga
-# (masalan macOS'da ~/.bashrc) yozgan bo'lishi mumkin; shu yerda bitta nusxa qoladi.
+# record_created <fayl> — installer YARATGAN rc faylni eslab qoladi: uninstall faqat
+# shunday fayllarni (bo'sh qolsa) o'chiradi, foydalanuvchining o'zi yaratganini emas.
+record_created() {
+  local list="$USER_CONFIG_DIR/created-rc"
+  mkdir -p "$USER_CONFIG_DIR"
+  grep -qxF -- "$1" "$list" 2>/dev/null || printf '%s\n' "$1" >>"$list"
+}
+
+# migrate_old_blocks <tanlangan-fayl> — FAQAT ziddiyatli eski joydan olib tashlaydi:
+# macOS + bash da eski versiyalar bloki ~/.bashrc'ga yozgan (Terminal uni login
+# shell'da o'qimaydi, ~/.bash_profile'dagi yangi blok bilan takrorlanadi). Boshqa
+# shell'larning fayllariga (.zshrc va h.k.) TEGILMAYDI — ko'p-shell foydalanuvchi
+# ikkala shell'da ham aidevix'ni saqlab qolsin.
 migrate_old_blocks() {
-  local keep="$1" f
-  for f in "$HOME/.bashrc" "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile" \
-           "${ZDOTDIR:-$HOME}/.zshrc" "$HOME/.zshrc"; do
-    [[ "$f" == "$keep" ]] && continue
-    if [[ -e "$f" ]] && grep -qF "$MARK_BEGIN" "$f" 2>/dev/null; then
-      log_info "$(t "Eski ai-cli bloki boshqa fayldan ko'chirilmoqda: %s" "$f")"
-      remove_block_inplace "$f"
-    fi
-  done
+  local keep="$1" f="$HOME/.bashrc"
+  [[ "$(detect_os)" == "darwin" && "$(detect_shell_kind)" == "bash" ]] || return 0
+  case "$(basename "$keep")" in .bash_profile|.bash_login|.profile) ;; *) return 0 ;; esac
+  if [[ -e "$f" ]] && grep -qF "$MARK_BEGIN" "$f" 2>/dev/null; then
+    log_info "$(t "Eski ai-cli bloki boshqa fayldan ko'chirilmoqda: %s" "$f")"
+    remove_block_inplace "$f"
+  fi
 }
 
 install_shell_block() {
   local rc="$1"
   mkdir -p "$(dirname "$rc")"
+  [[ -e "$rc" ]] || record_created "$rc"
   touch "$rc"
   if grep -qF "$MARK_BEGIN" "$rc" 2>/dev/null; then
     log_info "$(t "Mavjud ai-cli bloki yangilanmoqda: %s" "$rc")"
@@ -470,17 +482,26 @@ install_shell_block() {
     printf '%s\n' '  fi'
     printf '%s\n' '  unset __ai_npm_prefix'
     printf '%s\n' 'fi'
-    # `aidevix` avtomatik to'ldirish (bash va zsh).
-    # zsh: compdef bo'lmasa (compinit ishga tushmagan) — jim ishga tushiramiz, aks holda
-    # bashcompinit har yangi oynada "complete: command not found: compdef" chiqaradi.
-    # eval — sh/dash bu faylni o'qiganda zsh-sintaksisi parse xatosi bermasligi uchun.
-    printf '%s\n' 'if [ -n "${ZSH_VERSION:-}" ]; then'
-    printf '%s\n' "  eval '(( \$+functions[compdef] )) || { autoload -Uz compinit && compinit -u 2>/dev/null; }'"
-    printf '%s\n' '  autoload -U +X bashcompinit 2>/dev/null && bashcompinit 2>/dev/null'
-    printf '%s\n' 'fi'
-    # Completion faylini faqat bash/zsh yuklaydi (dash/sh uning sintaksisini tushunmaydi).
+    # `aidevix` avtomatik to'ldirish (bash va zsh). zsh qismi eval ichida — sh/dash bu faylni
+    # o'qiganda zsh-sintaksisi parse xatosi bermasin. zsh `sh` emulyatsiyasida (zsh ~/.profile'ni
+    # shunday o'qiydi) hech narsa qilinmaydi: `emulate` "zsh" qaytarsagina. compdef bo'lmasa
+    # compinit jim ishga tushadi (aks holda "complete: command not found: compdef").
+    printf '%s\n' "__ai_comp=\"$COMPLETION_SRC\""
     # shellcheck disable=SC2016  # rc faylda kengayadi
-    printf '[ -n "${BASH_VERSION:-}${ZSH_VERSION:-}" ] && [ -r "%s" ] && . "%s"\n' "$COMPLETION_SRC" "$COMPLETION_SRC"
+    printf '%s\n' 'if [ -n "${ZSH_VERSION:-}" ]; then'
+    # shellcheck disable=SC2016
+    printf '%s\n' "  eval 'if [[ \"\$(emulate 2>/dev/null)\" == zsh ]]; then"
+    # shellcheck disable=SC2016
+    printf '%s\n' '    (( $+functions[compdef] )) || { autoload -Uz compinit && compinit -u 2>/dev/null; }'
+    printf '%s\n' '    autoload -U +X bashcompinit 2>/dev/null && bashcompinit 2>/dev/null'
+    # shellcheck disable=SC2016
+    printf '%s\n' '    [ -r "$__ai_comp" ] && . "$__ai_comp"'
+    printf '%s\n' "  fi'"
+    printf '%s\n' 'elif [ -n "${BASH_VERSION:-}" ]; then'
+    # shellcheck disable=SC2016
+    printf '%s\n' '  [ -r "$__ai_comp" ] && . "$__ai_comp"'
+    printf '%s\n' 'fi'
+    printf '%s\n' 'unset __ai_comp'
     printf '%s\n' "$MARK_END"
   } >>"$rc"
   log_success "$(t "PATH va completion yozuvlari qo'shildi: %s" "$rc")"

@@ -221,11 +221,37 @@ do_install() {  # do_install <os> <shell>
   [ "$(grep -cF '# >>> ai-cli (boshlanish) >>>' "$HOME/.bash_profile")" -eq 1 ]
 }
 
-@test "install: zsh'ga o'tganda boshqa fayllardagi bloklar olib tashlanadi" {
-  do_install linux /bin/bash
+@test "install: ko'p-shell — bash o'rnatishi .zshrc'dagi blokni O'CHIRMAYDI (va aksincha)" {
+  printf 'export Z=1\n' >"$HOME/.zshrc"; printf 'export B=1\n' >"$HOME/.bashrc"
   do_install darwin /bin/zsh
-  ! grep -qF '# >>> ai-cli (boshlanish) >>>' "$HOME/.bashrc" 2>/dev/null
+  do_install linux /bin/bash
   [ "$(grep -cF '# >>> ai-cli (boshlanish) >>>' "$HOME/.zshrc")" -eq 1 ]
+  [ "$(grep -cF '# >>> ai-cli (boshlanish) >>>' "$HOME/.bashrc")" -eq 1 ]
+  [ -x /bin/zsh ] || return 0
+  run env -i HOME="$HOME" PATH=/usr/bin:/bin /bin/zsh -ic 'command -v aidevix'
+  [[ "$output" == *"$HOME/.local/bin/aidevix"* ]]
+}
+
+@test "install: macOS+bash — faqat ~/.bashrc'dagi eski blok ko'chiriladi, .zshrc'ga tegilmaydi" {
+  do_install darwin /bin/zsh
+  do_install linux /bin/bash        # eski xulq: ~/.bashrc'da blok
+  do_install darwin /bin/bash       # macOS: ~/.bash_profile
+  [ "$(grep -cF '# >>> ai-cli (boshlanish) >>>' "$HOME/.zshrc")" -eq 1 ]
+  [ "$(grep -cF '# >>> ai-cli (boshlanish) >>>' "$HOME/.bash_profile")" -eq 1 ]
+  ! grep -qF '# >>> ai-cli (boshlanish) >>>' "$HOME/.bashrc"
+}
+
+# --- CRLF (Git Bash + Notepad) ----------------------------------------------------
+@test "CRLF .bashrc: ikki marta o'rnatish — 1 ta blok; uninstall — 0 ta" {
+  printf 'export B=1\r\nalias a=b\r\n' >"$HOME/.bashrc"
+  do_install windows /usr/bin/bash
+  # blokni CRLF'ga aylantirib qo'yamiz (Notepad saqlagandek)
+  sed 's/$/\r/' "$HOME/.bashrc" >"$BATS_TEST_TMPDIR/crlf" && cat "$BATS_TEST_TMPDIR/crlf" >"$HOME/.bashrc"
+  do_install windows /usr/bin/bash
+  [ "$(grep -c '# >>> ai-cli (boshlanish) >>>' "$HOME/.bashrc")" -eq 1 ]
+  run bash "$UNINSTALL"
+  [ "$(grep -c '# >>> ai-cli (boshlanish) >>>' "$HOME/.bashrc")" -eq 0 ]
+  grep -q 'export B=1' "$HOME/.bashrc"
 }
 
 # --- symlink va ruxsat ----------------------------------------------------------
@@ -258,6 +284,14 @@ do_install() {  # do_install <os> <shell>
   [ -e "$HOME/.bash_profile" ]
   run bash "$UNINSTALL"
   [ ! -e "$HOME/.bash_profile" ]
+}
+
+@test "uninstall: foydalanuvchi o'zi yaratgan BO'SH ~/.bash_profile o'chirilmaydi (faqat installer yaratganlari)" {
+  : >"$HOME/.bash_profile"
+  do_install darwin /bin/bash
+  run bash "$UNINSTALL"
+  [ -e "$HOME/.bash_profile" ]
+  ! grep -q '[^[:space:]]' "$HOME/.bash_profile"
 }
 
 @test "uninstall: mazmuni bor rc o'chirilmaydi" {
@@ -302,4 +336,31 @@ do_install() {  # do_install <os> <shell>
   [[ "$output" == *"User configuration ready"* ]]
   [[ "$output" == *"Detected shell configuration"* ]]
   [[ "$output" != *"buyrug'i"* && "$output" != *"tayyorlandi"* && "$output" != *"tekshirilmoqda"* ]]
+}
+
+# --- sh emulyatsiyasidagi zsh va fzf -------------------------------------------------
+@test "~/.profile bloki: zsh uni sh emulyatsiyasida o'qisa xato CHIQMAYDI; dash/bash ham toza" {
+  do_install linux /bin/dash
+  grep -qF '# >>> ai-cli (boshlanish) >>>' "$HOME/.profile"
+  run env -i HOME="$HOME" PATH=/usr/bin:/bin /bin/sh -c '. "$HOME/.profile"; echo sh-ok'
+  [ "$output" = "sh-ok" ]
+  if [ -x /bin/dash ]; then
+    run env -i HOME="$HOME" PATH=/usr/bin:/bin /bin/dash -c '. "$HOME/.profile"; echo dash-ok'
+    [ "$output" = "dash-ok" ]
+  fi
+  run env -i HOME="$HOME" PATH=/usr/bin:/bin /bin/bash -c '. "$HOME/.profile"; echo bash-ok'
+  [ "$output" = "bash-ok" ]
+  [ -x /bin/zsh ] || return 0
+  run env -i HOME="$HOME" PATH=/usr/bin:/bin /bin/zsh -c 'emulate sh -c ". \"\$HOME/.profile\""; echo zsh-sh-ok'
+  [ "$output" = "zsh-sh-ok" ]
+}
+
+@test "fzf: ~/.local/bin PATH'da bo'lmasa ham mavjud $BIN_DIR/fzf qayta YUKLANMAYDI" {
+  # stub fzf PATH'dan olib tashlanadi, lekin ~/.local/bin/fzf bor; curl/wget yo'q PATH
+  mkdir -p "$HOME/.local/bin"; printf '#!/bin/sh\nexit 0\n' >"$HOME/.local/bin/fzf"; chmod +x "$HOME/.local/bin/fzf"
+  export PATH="/usr/bin:/bin"
+  AIDEVIX_FORCE_OS=linux SHELL=/bin/bash run bash "$INSTALL"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"yuklab olinmoqda"* ]]
+  [[ "$output" == *"fzf topildi"* ]]
 }

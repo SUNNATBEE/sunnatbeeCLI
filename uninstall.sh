@@ -31,6 +31,7 @@ readonly BIN_DIR="$HOME/.local/bin"
 readonly CMD_LINK="$BIN_DIR/aidevix"
 readonly STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/ai-cli"
 readonly FISH_SNIPPET="${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/aidevix.fish"
+readonly CREATED_LIST="$USER_CONFIG_DIR/created-rc"
 readonly MARK_BEGIN="# >>> ai-cli (boshlanish) >>>"
 readonly MARK_END="# <<< ai-cli (oxir) <<<"
 
@@ -38,17 +39,18 @@ readonly MARK_END="# <<< ai-cli (oxir) <<<"
 # o'zimiz qo'shgan bitta bo'sh qator ham ketadi). install.sh dagi bilan bir xil.
 strip_block() {
   awk -v b="$MARK_BEGIN" -v e="$MARK_END" '
-    skip { if ($0 == e) skip = 0; next }
-    $0 == b { skip = 1; if (pend > 0) pend--; next }
-    $0 ~ /^[ \t]*$/ { pend++; next }
-    { while (pend > 0) { print ""; pend-- } print }
-    END { while (pend > 0) { print ""; pend-- } }
+    { line = $0; sub(/\r$/, "", line) }          # CRLF fayllar (Git Bash + Notepad)
+    skip { if (line == e) skip = 0; next }
+    line == b { skip = 1; if (pend > 0) pend--; next }
+    line ~ /^[ \t]*$/ { held[++pend] = $0; next }
+    { for (i = 1; i <= pend; i++) print held[i]; pend = 0; print }
+    END { for (i = 1; i <= pend; i++) print held[i] }
   ' "$1"
 }
 
 # remove_block_from <fayl> — blokni (zaxira olib) olib tashlaydi. Yozish `cat >` bilan:
 # symlink (stow/chezmoi) va ruxsat saqlanadi. Qolgan mazmun bo'sh bo'lsa (installer
-# yaratgan fayl) va fayl symlink bo'lmasa — fayl o'chiriladi: bo'sh ~/.bash_profile
+# yaratgan fayl — `created-rc` ro'yxatida) va fayl symlink bo'lmasa — fayl o'chiriladi: bo'sh ~/.bash_profile
 # keyingi ~/.profile'ni "soyalab" qo'yardi.
 remove_block_from() {
   local rc="$1"
@@ -63,7 +65,7 @@ remove_block_from() {
 
   tmp="$(mktemp)"
   strip_block "$rc" >"$tmp"
-  if [[ ! -L "$rc" ]] && ! grep -q '[^[:space:]]' "$tmp"; then
+  if [[ ! -L "$rc" ]] && ! grep -q '[^[:space:]]' "$tmp" && grep -qxF -- "$rc" "$CREATED_LIST" 2>/dev/null; then
     rm -f -- "$rc"
     log_success "ai-cli bloki olib tashlandi, bo'sh fayl o'chirildi: $rc"
   else
@@ -97,6 +99,8 @@ main() {
       log_success "Olib tashlandi: $f"
     fi
   done
+
+  rm -f -- "$CREATED_LIST"
 
   if [[ -d "$STATE_DIR" ]]; then
     rm -rf -- "$STATE_DIR"

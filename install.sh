@@ -447,9 +447,10 @@ install_shell_block() {
     cat "$tmp" >"$rc"
     rm -f -- "$tmp"
   fi
+  # Bloklar orasida bo'sh qator (fayl bo'sh bo'lmasa) — strip_block shuni qaytaradi.
+  local lead=0; [[ ! -s "$rc" ]] || lead=1
   {
-    # Bloklar orasida bo'sh qator (fayl bo'sh bo'lmasa) — strip_block shuni qaytaradi.
-    if [[ -s "$rc" ]]; then printf '\n'; fi
+    if (( lead )); then printf '\n'; fi
     printf '%s\n' "$MARK_BEGIN"
     printf '%s\n' 'export PATH="$HOME/.local/bin:$PATH"'
     # npm global bin papkasini PATH'ga qo'shamiz — yangi terminalda ham
@@ -478,6 +479,7 @@ install_shell_block() {
     printf '%s\n' '  autoload -U +X bashcompinit 2>/dev/null && bashcompinit 2>/dev/null'
     printf '%s\n' 'fi'
     # Completion faylini faqat bash/zsh yuklaydi (dash/sh uning sintaksisini tushunmaydi).
+    # shellcheck disable=SC2016  # rc faylda kengayadi
     printf '[ -n "${BASH_VERSION:-}${ZSH_VERSION:-}" ] && [ -r "%s" ] && . "%s"\n' "$COMPLETION_SRC" "$COMPLETION_SRC"
     printf '%s\n' "$MARK_END"
   } >>"$rc"

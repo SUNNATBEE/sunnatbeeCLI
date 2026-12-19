@@ -40,15 +40,15 @@ on_install_error() {
   local line="$1"
   declare -f show_cursor >/dev/null 2>&1 && show_cursor
   if declare -f panel >/dev/null 2>&1; then
-    panel "❌ O'rnatishda kutilmagan xatolik" \
-      "O'rnatish $line-qatorda to'xtadi." \
+    panel "$(t "❌ O'rnatishda kutilmagan xatolik")" \
+      "$(t "O'rnatish %s-qatorda to'xtadi." "$line")" \
       "" \
-      "Quyidagilarni tekshiring:" \
-      "  • 🌐 Internet ulanishi bormi?" \
-      "  • 📁 \$HOME papkangizga yozish ruxsati bormi?" \
-      "  • 🧩 \"git\", \"curl\", \"fzf\" o'rnatilganmi? (\"aidevix --doctor\")" \
+      "$(t "Quyidagilarni tekshiring:")" \
+      "$(t "  • 🌐 Internet ulanishi bormi?")" \
+      "$(t "  • 📁 \$HOME papkangizga yozish ruxsati bormi?")" \
+      "$(t "  • 🧩 \"git\", \"curl\", \"fzf\" o'rnatilganmi? (\"aidevix --doctor\")")" \
       "" \
-      "Muammo davom etsa, yuqoridagi xato matnini nusxalab yordam so'rang."
+      "$(t "Muammo davom etsa, yuqoridagi xato matnini nusxalab yordam so'rang.")"
   fi
   exit 1
 }
@@ -126,7 +126,7 @@ download_to() {
 install_fzf_binary() {
   local os arch tag ver ext url tmp
   read -r os arch < <(detect_os_arch)
-  [[ -n "$os" && -n "$arch" ]] || { log_warn "fzf: platforma aniqlanmadi ($(uname -sm 2>/dev/null))."; return 1; }
+  [[ -n "$os" && -n "$arch" ]] || { log_warn "$(t "fzf: platforma aniqlanmadi (%s)." "$(uname -sm 2>/dev/null)")"; return 1; }
 
   tag="$(fzf_latest_tag)"; ver="${tag#v}"
   if [[ "$os" == "windows" ]]; then ext="zip"; else ext="tar.gz"; fi
@@ -134,14 +134,14 @@ install_fzf_binary() {
 
   mkdir -p "$BIN_DIR"
   tmp="$(mktemp -d)"
-  log_info "fzf yuklab olinmoqda: ${tag} (${os}_${arch})"
+  log_info "$(t "fzf yuklab olinmoqda: %s (%s)" "$tag" "${os}_${arch}")"
   if ! download_to "$url" "$tmp/fzf.$ext"; then
-    rm -rf "$tmp"; log_warn "fzf yuklab bo'lmadi: $url"; return 1
+    rm -rf "$tmp"; log_warn "$(t "fzf yuklab bo'lmadi: %s" "$url")"; return 1
   fi
 
   if [[ "$ext" == "tar.gz" ]]; then
     if ! tar -xzf "$tmp/fzf.$ext" -C "$tmp" fzf 2>/dev/null; then
-      rm -rf "$tmp"; log_warn "fzf arxivdan chiqarib bo'lmadi."; return 1
+      rm -rf "$tmp"; log_warn "$(t "fzf arxivdan chiqarib bo'lmadi.")"; return 1
     fi
     mv -f "$tmp/fzf" "$BIN_DIR/fzf" && chmod +x "$BIN_DIR/fzf"
   else
@@ -156,7 +156,7 @@ install_fzf_binary() {
     if [[ -f "$tmp/fzf.exe" ]]; then
       mv -f "$tmp/fzf.exe" "$BIN_DIR/fzf.exe"
     else
-      rm -rf "$tmp"; log_warn "fzf arxivdan chiqarib bo'lmadi (unzip kerak bo'lishi mumkin)."; return 1
+      rm -rf "$tmp"; log_warn "$(t "fzf arxivdan chiqarib bo'lmadi (unzip kerak bo'lishi mumkin).")"; return 1
     fi
   fi
   rm -rf "$tmp"
@@ -168,38 +168,38 @@ install_fzf_binary() {
 # o'rnatishni to'xtatmaydi (har doim 0 qaytaradi).
 _ensure_fzf() {
   if command -v fzf >/dev/null 2>&1; then
-    log_success "fzf topildi: $(command -v fzf)"
+    log_success "$(t "fzf topildi: %s" "$(command -v fzf)")"
     return 0
   fi
 
-  log_info "fzf topilmadi — chiroyli menyu uchun avtomatik o'rnatamiz..."
+  log_info "$(t "fzf topilmadi — chiroyli menyu uchun avtomatik o'rnatamiz...")"
 
   # 1) To'g'ridan-to'g'ri binar (sudo talab qilmaydi, eng universal).
   if install_fzf_binary && { command -v fzf >/dev/null 2>&1 || [[ -x "$BIN_DIR/fzf" || -x "$BIN_DIR/fzf.exe" ]]; }; then
-    log_success "fzf o'rnatildi: $BIN_DIR"
+    log_success "$(t "fzf o'rnatildi: %s" "$BIN_DIR")"
     return 0
   fi
 
   # 2) Paket-menejer bilan urinib ko'ramiz.
   if command -v brew >/dev/null 2>&1; then
-    log_info "fzf brew orqali o'rnatilmoqda..."
-    brew install fzf >/dev/null 2>&1 && command -v fzf >/dev/null 2>&1 && { log_success "fzf o'rnatildi (brew)."; return 0; }
+    log_info "$(t "fzf brew orqali o'rnatilmoqda...")"
+    brew install fzf >/dev/null 2>&1 && command -v fzf >/dev/null 2>&1 && { log_success "$(t "fzf o'rnatildi (brew).")"; return 0; }
   fi
   if command -v winget >/dev/null 2>&1; then
-    log_info "fzf winget orqali o'rnatilmoqda..."
+    log_info "$(t "fzf winget orqali o'rnatilmoqda...")"
     winget install --id=junegunn.fzf -e --accept-source-agreements --accept-package-agreements >/dev/null 2>&1 \
-      && { log_success "fzf o'rnatildi (winget). Terminalni qayta oching."; return 0; }
+      && { log_success "$(t "fzf o'rnatildi (winget). Terminalni qayta oching.")"; return 0; }
   fi
 
   # 3) Hammasi muvaffaqiyatsiz — ogohlantiramiz (xato emas).
   if declare -f panel >/dev/null 2>&1; then
-    panel "ℹ️  fzf avtomatik o'rnatilmadi — muammo emas" \
-      "Chiroyli, izlanadigan menyu uchun fzf tavsiya etiladi, lekin u bo'lmasa" \
-      "ham \"aidevix\" oddiy raqamli menyu bilan bemalol ishlayveradi." \
+    panel "$(t "ℹ️  fzf avtomatik o'rnatilmadi — muammo emas")" \
+      "$(t "Chiroyli, izlanadigan menyu uchun fzf tavsiya etiladi, lekin u bo'lmasa")" \
+      "$(t "ham \"aidevix\" oddiy raqamli menyu bilan bemalol ishlayveradi.")" \
       "" \
-      "👉 Keyinroq qo'lda o'rnatishingiz mumkin: $(tool_hint fzf)"
+      "$(t "👉 Keyinroq qo'lda o'rnatishingiz mumkin: %s" "$(tool_hint fzf)")"
   else
-    log_warn "fzf avtomatik o'rnatilmadi (ixtiyoriy). Qo'lda: $(tool_hint fzf 2>/dev/null || echo 'https://github.com/junegunn/fzf')"
+    log_warn "$(t "fzf avtomatik o'rnatilmadi (ixtiyoriy). Qo'lda: %s" "$(tool_hint fzf 2>/dev/null || echo 'https://github.com/junegunn/fzf')")"
   fi
   return 0
 }
@@ -216,9 +216,9 @@ ensure_fzf() {
 
 # --- 1) Kerakli vositalar -------------------------------------------------
 check_prerequisites() {
-  log_info "Kerakli vositalar tekshirilmoqda..."
-  [[ -r "$BIN_SRC" ]]    || die 1 "Asosiy skript topilmadi: $BIN_SRC"
-  [[ -r "$CONFIG_SRC" ]] || die 1 "Konfiguratsiya topilmadi: $CONFIG_SRC"
+  log_info "$(t "Kerakli vositalar tekshirilmoqda...")"
+  [[ -r "$BIN_SRC" ]]    || die 1 "$(t "Asosiy skript topilmadi: %s" "$BIN_SRC")"
+  [[ -r "$CONFIG_SRC" ]] || die 1 "$(t "Konfiguratsiya topilmadi: %s" "$CONFIG_SRC")"
 
   # fzf'ni avtomatik o'rnatamiz (chiroyli menyu UI uchun). Ixtiyoriy bosqich —
   # muvaffaqiyatsiz bo'lsa ham o'rnatish davom etadi (raqamli menyu ishlaydi).
@@ -283,12 +283,12 @@ detect_shell_rc() {
 # --- 2) rc faylni zaxiralash ----------------------------------------------
 backup_file() {
   local target="$1"
-  [[ -e "$target" ]] || { log_info "Zaxira shart emas (fayl yo'q): $target"; return 0; }
+  [[ -e "$target" ]] || { log_info "$(t "Zaxira shart emas (fayl yo'q): %s" "$target")"; return 0; }
   local ts backup
   ts="$(date +%Y%m%d-%H%M%S)"
   backup="${target}.aicli-backup-${ts}"
   cp -p -- "$target" "$backup"
-  log_success "Zaxira yaratildi: $backup"
+  log_success "$(t "Zaxira yaratildi: %s" "$backup")"
 }
 
 # --- 3) `aidevix` buyrug'ini wrapper sifatida joylash ---------------------
@@ -316,7 +316,7 @@ fi
 exec bash "\$AIDEVIX_SH" "\$@"
 EOF
   chmod +x "$CMD_LINK"
-  log_success "'$CMD_NAME' buyrug'i o'rnatildi: $CMD_LINK -> $BIN_SRC"
+  log_success "$(t "'%s' buyrug'i o'rnatildi: %s -> %s" "$CMD_NAME" "$CMD_LINK" "$BIN_SRC")"
 
   # macOS/Linux'da cmd/ps1 wrapper kerak emas.
   [[ "$(detect_os)" == "windows" ]] || return 0
@@ -368,7 +368,7 @@ if (-not $bash) {
 exit $LASTEXITCODE
 PS1EOF
   } >"$BIN_DIR/$CMD_NAME.ps1"
-  log_success "Windows wrapper'lar o'rnatildi: $CMD_NAME.cmd, $CMD_NAME.ps1"
+  log_success "$(t "Windows wrapper'lar o'rnatildi: %s, %s" "$CMD_NAME.cmd" "$CMD_NAME.ps1")"
 }
 
 # --- 4) Foydalanuvchi konfiguratsiyasi ------------------------------------
@@ -379,45 +379,78 @@ PS1EOF
 install_user_config() {
   mkdir -p "$USER_CONFIG_DIR"
   if [[ -e "$USER_CONFIG" ]]; then
-    log_info "Mavjud foydalanuvchi konfiguratsiyasi saqlanib qoldi: $USER_CONFIG"
+    log_info "$(t "Mavjud foydalanuvchi konfiguratsiyasi saqlanib qoldi: %s" "$USER_CONFIG")"
   else
     {
       printf '# Aidevix CLI — foydalanuvchi qo\047shgan agentlar\n'
       printf '# Bu yerga "aidevix --add" yoki qo\047lda yangi agent qo\047shing.\n'
       printf '# Asosiy ro\047yxat repo\047da: config/agents.conf (avtomatik yangilanadi).\n\n'
     } >"$USER_CONFIG"
-    log_success "Foydalanuvchi konfiguratsiyasi tayyorlandi: $USER_CONFIG"
+    log_success "$(t "Foydalanuvchi konfiguratsiyasi tayyorlandi: %s" "$USER_CONFIG")"
   fi
 }
 
 # --- 5) rc'ga PATH bloki (idempotent) -------------------------------------
+# strip_block <fayl> — fayl mazmunini ai-cli bloksiz STDOUT'ga chiqaradi (blokdan
+# oldingi, o'zimiz qo'shgan BITTA bo'sh qator ham olib tashlanadi — shunda qayta
+# o'rnatish baytma-bayt bir xil natija beradi). Sof awk (BSD/GNU/mawk).
+strip_block() {
+  awk -v b="$MARK_BEGIN" -v e="$MARK_END" '
+    skip { if ($0 == e) skip = 0; next }
+    $0 == b { skip = 1; if (pend > 0) pend--; next }
+    $0 ~ /^[ \t]*$/ { pend++; next }
+    { while (pend > 0) { print ""; pend-- } print }
+    END { while (pend > 0) { print ""; pend-- } }
+  ' "$1"
+}
+
+# remove_block_inplace <fayl> — blokni olib tashlaydi. Yozish `cat >` bilan:
+# symlink (stow/chezmoi) va ruxsat (mode) saqlanadi. Qolgan mazmun bo'sh bo'lsa
+# va fayl symlink bo'lmasa — fayl o'chiriladi (bo'sh ~/.bash_profile keyingi
+# ~/.profile'ni "soyalab" qo'ymasin).
+remove_block_inplace() {
+  local f="$1" tmp
+  [[ -e "$f" ]] && grep -qF "$MARK_BEGIN" "$f" 2>/dev/null || return 0
+  backup_file "$f"
+  tmp="$(mktemp)"
+  strip_block "$f" >"$tmp"
+  if [[ ! -L "$f" ]] && ! grep -q '[^[:space:]]' "$tmp"; then
+    rm -f -- "$f"
+  else
+    cat "$tmp" >"$f"
+  fi
+  rm -f -- "$tmp"
+}
+
+# migrate_old_blocks <tanlangan-fayl> — eski versiyalar bloki boshqa faylga
+# (masalan macOS'da ~/.bashrc) yozgan bo'lishi mumkin; shu yerda bitta nusxa qoladi.
+migrate_old_blocks() {
+  local keep="$1" f
+  for f in "$HOME/.bashrc" "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile" \
+           "${ZDOTDIR:-$HOME}/.zshrc" "$HOME/.zshrc"; do
+    [[ "$f" == "$keep" ]] && continue
+    if [[ -e "$f" ]] && grep -qF "$MARK_BEGIN" "$f" 2>/dev/null; then
+      log_info "$(t "Eski ai-cli bloki boshqa fayldan ko'chirilmoqda: %s" "$f")"
+      remove_block_inplace "$f"
+    fi
+  done
+}
+
 install_shell_block() {
   local rc="$1"
   mkdir -p "$(dirname "$rc")"
   touch "$rc"
   if grep -qF "$MARK_BEGIN" "$rc" 2>/dev/null; then
-    log_info "Mavjud ai-cli bloki yangilanmoqda: $rc"
+    log_info "$(t "Mavjud ai-cli bloki yangilanmoqda: %s" "$rc")"
     local tmp; tmp="$(mktemp)"
-    sed "/${MARK_BEGIN//\//\\/}/,/${MARK_END//\//\\/}/d" "$rc" >"$tmp"
-    mv -- "$tmp" "$rc"
+    strip_block "$rc" >"$tmp"
+    cat "$tmp" >"$rc"
+    rm -f -- "$tmp"
   fi
-  # macOS + bash: Terminal LOGIN shell sifatida ochiladi va ~/.bash_profile'ni
-  # o'qiydi, ~/.bashrc'ni EMAS — shuning uchun mavjud ~/.bashrc'ni shu yerdan
-  # yuklaymiz. Faqat fayl .bashrc'ga allaqachon havola qilmasa (ikkilanmasin).
-  local src_bashrc=0
-  case "$(basename "$rc")" in
-    .bash_profile|.bash_login|.profile)
-      if [[ "$(detect_shell_kind)" == "bash" && "$(detect_os)" == "darwin" \
-            && -r "$HOME/.bashrc" ]] && ! grep -q '\.bashrc' "$rc" 2>/dev/null; then
-        src_bashrc=1
-      fi ;;
-  esac
   {
-    printf '\n%s\n' "$MARK_BEGIN"
-    if (( src_bashrc )); then
-      # shellcheck disable=SC2016  # $HOME rc faylda kengayadi, bu yerda emas
-      printf '%s\n' '[ -r "$HOME/.bashrc" ] && . "$HOME/.bashrc"'
-    fi
+    # Bloklar orasida bo'sh qator (fayl bo'sh bo'lmasa) — strip_block shuni qaytaradi.
+    if [[ -s "$rc" ]]; then printf '\n'; fi
+    printf '%s\n' "$MARK_BEGIN"
     printf '%s\n' 'export PATH="$HOME/.local/bin:$PATH"'
     # npm global bin papkasini PATH'ga qo'shamiz — yangi terminalda ham
     # npm orqali o'rnatilgan AI CLI'lar topilishi uchun.
@@ -437,8 +470,15 @@ install_shell_block() {
     printf '%s\n' '  unset __ai_npm_prefix'
     printf '%s\n' 'fi'
     # `aidevix` avtomatik to'ldirish (bash va zsh).
-    printf '%s\n' 'if [ -n "${ZSH_VERSION:-}" ]; then autoload -U +X bashcompinit 2>/dev/null && bashcompinit 2>/dev/null; fi'
-    printf '[ -r "%s" ] && . "%s"\n' "$COMPLETION_SRC" "$COMPLETION_SRC"
+    # zsh: compdef bo'lmasa (compinit ishga tushmagan) — jim ishga tushiramiz, aks holda
+    # bashcompinit har yangi oynada "complete: command not found: compdef" chiqaradi.
+    # eval — sh/dash bu faylni o'qiganda zsh-sintaksisi parse xatosi bermasligi uchun.
+    printf '%s\n' 'if [ -n "${ZSH_VERSION:-}" ]; then'
+    printf '%s\n' "  eval '(( \$+functions[compdef] )) || { autoload -Uz compinit && compinit -u 2>/dev/null; }'"
+    printf '%s\n' '  autoload -U +X bashcompinit 2>/dev/null && bashcompinit 2>/dev/null'
+    printf '%s\n' 'fi'
+    # Completion faylini faqat bash/zsh yuklaydi (dash/sh uning sintaksisini tushunmaydi).
+    printf '[ -n "${BASH_VERSION:-}${ZSH_VERSION:-}" ] && [ -r "%s" ] && . "%s"\n' "$COMPLETION_SRC" "$COMPLETION_SRC"
     printf '%s\n' "$MARK_END"
   } >>"$rc"
   log_success "$(t "PATH va completion yozuvlari qo'shildi: %s" "$rc")"
@@ -449,9 +489,9 @@ install_shell_block() {
 # avval zaxira olinadi. fish sintaksisi POSIX emas, shuning uchun alohida snippet.
 # shellcheck disable=SC2016  # fish kodi ataylab bir tirnoqda — $HOME fish'da kengayadi
 install_fish_snippet() {
-  local f="$1"
+  local f="$1" tmp
   mkdir -p "$(dirname "$f")"
-  backup_file "$f"
+  tmp="$(mktemp)"
   {
     printf '%s\n' "$MARK_BEGIN"
     printf '%s\n' 'if test -d "$HOME/.local/bin"; and not contains -- "$HOME/.local/bin" $PATH'
@@ -459,7 +499,15 @@ install_fish_snippet() {
     printf '%s\n' 'end'
     printf 'test -r "%s"; and source "%s"\n' "$FISH_COMPLETION_SRC" "$FISH_COMPLETION_SRC"
     printf '%s\n' "$MARK_END"
-  } >"$f"
+  } >"$tmp"
+  # Mazmun o'zgarmagan bo'lsa — hech narsa yozmaymiz va yangi zaxira ham olmaymiz.
+  if [[ -f "$f" ]] && cmp -s "$tmp" "$f"; then
+    log_info "$(t "Mavjud ai-cli bloki yangilanmoqda: %s" "$f")"
+  else
+    [[ ! -e "$f" ]] || backup_file "$f"
+    cat "$tmp" >"$f"
+  fi
+  rm -f -- "$tmp"
   log_success "$(t "PATH va completion yozuvlari qo'shildi: %s" "$f")"
 }
 
@@ -474,7 +522,10 @@ print_next_steps() {
 
   printf '  %s%s▶  %s%s\n' "${C_BOLD:-}" "${C_TITLE:-}" "$(t "ENG TEZ — shu oynaning o'zida ishlating:")" "${C_RESET:-}" >&2
   printf '\n' >&2
-  printf '        %s%ssource %s%s\n'  "${C_BOLD:-}" "${C_CYAN:-}" "$rc" "${C_RESET:-}" >&2
+  # Yo'l bo'shliq/maxsus belgi bo'lsa ham to'g'ri nusxalansin (%q); sh/dash'da `source` yo'q — `.`.
+  local qrc cmd="source"; printf -v qrc '%q' "$rc"
+  [[ "$(detect_shell_kind)" != "other" ]] || cmd="."
+  printf '        %s%s%s %s%s\n'  "${C_BOLD:-}" "${C_CYAN:-}" "$cmd" "$qrc" "${C_RESET:-}" >&2
   printf '        %s%saidevix%s\n'    "${C_BOLD:-}" "${C_CYAN:-}" "${C_RESET:-}" >&2
   printf '\n' >&2
   if [[ "$os" == "windows" ]]; then
@@ -490,7 +541,7 @@ print_next_steps() {
 
 main() {
   if declare -f banner >/dev/null 2>&1; then
-    banner "Aidevix CLI" "o'rnatish boshlanmoqda"
+    banner "Aidevix CLI" "$(t "o'rnatish boshlanmoqda")"
   else
     printf '\n%s✦ Aidevix CLI — o\047rnatish%s\n\n' "${C_BOLD:-}" "${C_RESET:-}"
   fi
@@ -503,11 +554,13 @@ main() {
     install_command
     install_user_config
     install_fish_snippet "$rc"
+    migrate_old_blocks "$rc"
   else
     backup_file "$rc"
     install_command
     install_user_config
     install_shell_block "$rc"
+    migrate_old_blocks "$rc"
   fi
 
   # Foydalanuvchi `curl | bash` orqali o'rnatadi — o'sha SESSIYADA buyruq

@@ -34,6 +34,22 @@ readonly FISH_SNIPPET="${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/aidevix.fis
 readonly MARK_BEGIN="# >>> ai-cli (boshlanish) >>>"
 readonly MARK_END="# <<< ai-cli (oxir) <<<"
 
+# strip_block <fayl> — mazmunni ai-cli bloksiz STDOUT'ga chiqaradi (blokdan oldingi,
+# o'zimiz qo'shgan bitta bo'sh qator ham ketadi). install.sh dagi bilan bir xil.
+strip_block() {
+  awk -v b="$MARK_BEGIN" -v e="$MARK_END" '
+    skip { if ($0 == e) skip = 0; next }
+    $0 == b { skip = 1; if (pend > 0) pend--; next }
+    $0 ~ /^[ \t]*$/ { pend++; next }
+    { while (pend > 0) { print ""; pend-- } print }
+    END { while (pend > 0) { print ""; pend-- } }
+  ' "$1"
+}
+
+# remove_block_from <fayl> — blokni (zaxira olib) olib tashlaydi. Yozish `cat >` bilan:
+# symlink (stow/chezmoi) va ruxsat saqlanadi. Qolgan mazmun bo'sh bo'lsa (installer
+# yaratgan fayl) va fayl symlink bo'lmasa — fayl o'chiriladi: bo'sh ~/.bash_profile
+# keyingi ~/.profile'ni "soyalab" qo'yardi.
 remove_block_from() {
   local rc="$1"
   [[ -e "$rc" ]] || return 0
@@ -46,9 +62,15 @@ remove_block_from() {
   log_success "Zaxira yaratildi: $backup"
 
   tmp="$(mktemp)"
-  sed "/${MARK_BEGIN//\//\\/}/,/${MARK_END//\//\\/}/d" "$rc" >"$tmp"
-  mv -- "$tmp" "$rc"
-  log_success "ai-cli bloki olib tashlandi: $rc"
+  strip_block "$rc" >"$tmp"
+  if [[ ! -L "$rc" ]] && ! grep -q '[^[:space:]]' "$tmp"; then
+    rm -f -- "$rc"
+    log_success "ai-cli bloki olib tashlandi, bo'sh fayl o'chirildi: $rc"
+  else
+    cat "$tmp" >"$rc"
+    log_success "ai-cli bloki olib tashlandi: $rc"
+  fi
+  rm -f -- "$tmp"
 }
 
 main() {

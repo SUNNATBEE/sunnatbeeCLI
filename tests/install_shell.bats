@@ -91,28 +91,25 @@ do_install() {  # do_install <os> <shell>
   ls "$HOME"/.bashrc.aicli-backup-* >/dev/null
 }
 
-@test "install (macOS+bash): ~/.bash_profile'ga yoziladi va mavjud ~/.bashrc'ni yuklaydi" {
+@test "install (macOS+bash): ~/.bash_profile'ga yoziladi, ~/.bashrc'ga ENG TEGILMAYDI" {
   printf 'export MY_BASHRC=1\n' >"$HOME/.bashrc"
   do_install darwin /bin/bash
   [ "$status" -eq 0 ]
   grep -qF '# >>> ai-cli (boshlanish) >>>' "$HOME/.bash_profile"
-  [ "$(grep -c '\.bashrc' "$HOME/.bash_profile")" -eq 1 ]
-  # yangi LOGIN bash'da PATH va .bashrc ikkalasi ham ko'rinadi
-  run env -i HOME="$HOME" PATH=/usr/bin:/bin bash -l -c 'echo "$MY_BASHRC"; command -v aidevix'
-  [[ "${lines[0]}" == "1" ]]
+  ! grep -q '\.bashrc' "$HOME/.bash_profile"       # .bashrc'ni yuklash qatori YO'Q
+  [ "$(cat "$HOME/.bashrc")" = "export MY_BASHRC=1" ]
+  run env -i HOME="$HOME" PATH=/usr/bin:/bin bash -l -c 'command -v aidevix'
   [[ "$output" == *"$HOME/.local/bin/aidevix"* ]]
-  # qayta o'rnatish — .bashrc havolasi ikkilanmaydi
-  do_install darwin /bin/bash
-  [ "$(grep -c '\.bashrc' "$HOME/.bash_profile")" -eq 1 ]
-  [ "$(grep -cF '# >>> ai-cli (boshlanish) >>>' "$HOME/.bash_profile")" -eq 1 ]
 }
 
-@test "install (macOS+bash): .bash_profile allaqachon .bashrc'ni yuklasa — qo'shimcha havola yo'q" {
-  printf 'export X=1\n' >"$HOME/.bashrc"
-  printf '[ -f ~/.bashrc ] && . ~/.bashrc\n' >"$HOME/.bash_profile"
+@test "install (macOS+bash): .bashrc .bash_profile'ni yuklasa — REKURSIYA/segfault YO'Q (regressiya)" {
+  printf '[ -r ~/.bash_profile ] && . ~/.bash_profile\n' >"$HOME/.bashrc"
+  printf 'export X=1\n' >"$HOME/.bash_profile"
   do_install darwin /bin/bash
   [ "$status" -eq 0 ]
-  [ "$(grep -c '\.bashrc' "$HOME/.bash_profile")" -eq 1 ]
+  run env -i HOME="$HOME" PATH=/usr/bin:/bin bash -lc 'echo ok-$X'
+  [ "$status" -eq 0 ]
+  [ "$output" = "ok-1" ]
 }
 
 @test "install (zsh): ~/.zshrc'ga yoziladi" {
@@ -184,4 +181,125 @@ do_install() {  # do_install <os> <shell>
   [ ! -e "$XDG_CONFIG_HOME/fish/conf.d/aidevix.fish" ]
   [ ! -e "$HOME/.local/bin/aidevix" ]
   grep -q 'KEEP=1' "$HOME/.bashrc"   # begona qatorlarga tegilmaydi
+}
+
+# --- idempotentlik (baytma-bayt) --------------------------------------------
+@test "install: qayta ishga tushirish rc faylni BAYTMA-BAYT o'zgartirmaydi" {
+  printf 'export A=1\n\nalias x=y\n' >"$HOME/.zshrc"
+  do_install darwin /bin/zsh
+  cp "$HOME/.zshrc" "$BATS_TEST_TMPDIR/after1"
+  do_install darwin /bin/zsh
+  do_install darwin /bin/zsh
+  cmp "$HOME/.zshrc" "$BATS_TEST_TMPDIR/after1"
+}
+
+@test "install: bo'sh/yangi rc ham baytma-bayt barqaror (boshida ortiqcha bo'sh qator yo'q)" {
+  do_install linux /bin/bash
+  cp "$HOME/.bashrc" "$BATS_TEST_TMPDIR/b1"
+  do_install linux /bin/bash
+  cmp "$HOME/.bashrc" "$BATS_TEST_TMPDIR/b1"
+  [ -n "$(head -1 "$HOME/.bashrc")" ]
+}
+
+@test "install (fish): mazmun o'zgarmasa yangi zaxira YARATILMAYDI" {
+  do_install linux /usr/bin/fish
+  do_install linux /usr/bin/fish
+  do_install linux /usr/bin/fish
+  [ "$(ls "$XDG_CONFIG_HOME"/fish/conf.d/ | grep -c 'aicli-backup')" -le 1 ]
+  [ "$(ls "$XDG_CONFIG_HOME"/fish/conf.d/ | grep -c 'aicli-backup')" -eq 0 ]
+}
+
+# --- migratsiya ---------------------------------------------------------------
+@test "install: eski versiya bloki ~/.bashrc'da qolgan bo'lsa — macOS'da bitta nusxa qoladi" {
+  printf 'export KEEP=1\n' >"$HOME/.bashrc"
+  do_install linux /bin/bash        # eski xulq: blok ~/.bashrc'da
+  grep -qF '# >>> ai-cli (boshlanish) >>>' "$HOME/.bashrc"
+  do_install darwin /bin/bash       # endi macOS: ~/.bash_profile
+  [ "$status" -eq 0 ]
+  ! grep -qF '# >>> ai-cli (boshlanish) >>>' "$HOME/.bashrc"
+  grep -q 'KEEP=1' "$HOME/.bashrc"
+  [ "$(grep -cF '# >>> ai-cli (boshlanish) >>>' "$HOME/.bash_profile")" -eq 1 ]
+}
+
+@test "install: zsh'ga o'tganda boshqa fayllardagi bloklar olib tashlanadi" {
+  do_install linux /bin/bash
+  do_install darwin /bin/zsh
+  ! grep -qF '# >>> ai-cli (boshlanish) >>>' "$HOME/.bashrc" 2>/dev/null
+  [ "$(grep -cF '# >>> ai-cli (boshlanish) >>>' "$HOME/.zshrc")" -eq 1 ]
+}
+
+# --- symlink va ruxsat ----------------------------------------------------------
+@test "install: symlink qilingan rc (stow/chezmoi) symlink bo'lib qoladi, mode saqlanadi" {
+  mkdir -p "$HOME/dots"
+  printf 'export Z=1\n' >"$HOME/dots/zshrc"; chmod 644 "$HOME/dots/zshrc"
+  ln -s "$HOME/dots/zshrc" "$HOME/.zshrc"
+  do_install darwin /bin/zsh
+  do_install darwin /bin/zsh
+  [ -L "$HOME/.zshrc" ]
+  grep -qF '# >>> ai-cli (boshlanish) >>>' "$HOME/dots/zshrc"
+  [ "$(stat -f %Lp "$HOME/dots/zshrc" 2>/dev/null || stat -c %a "$HOME/dots/zshrc")" = "644" ]
+}
+
+@test "uninstall: symlink va mode saqlanadi, begona qatorlar qoladi" {
+  mkdir -p "$HOME/dots"
+  printf 'export Z=1\n' >"$HOME/dots/zshrc"; chmod 644 "$HOME/dots/zshrc"
+  ln -s "$HOME/dots/zshrc" "$HOME/.zshrc"
+  do_install darwin /bin/zsh
+  run bash "$UNINSTALL"
+  [ "$status" -eq 0 ]
+  [ -L "$HOME/.zshrc" ]
+  ! grep -qF '# >>> ai-cli' "$HOME/dots/zshrc"
+  grep -q 'Z=1' "$HOME/dots/zshrc"
+  [ "$(stat -f %Lp "$HOME/dots/zshrc" 2>/dev/null || stat -c %a "$HOME/dots/zshrc")" = "644" ]
+}
+
+@test "uninstall: installer yaratgan bo'sh rc fayl o'chiriladi (keyingi ~/.profile soyalanmasin)" {
+  do_install darwin /bin/bash       # ~/.bash_profile yangi yaratiladi
+  [ -e "$HOME/.bash_profile" ]
+  run bash "$UNINSTALL"
+  [ ! -e "$HOME/.bash_profile" ]
+}
+
+@test "uninstall: mazmuni bor rc o'chirilmaydi" {
+  printf 'export KEEP=1\n' >"$HOME/.bash_profile"
+  do_install darwin /bin/bash
+  run bash "$UNINSTALL"
+  [ -e "$HOME/.bash_profile" ]
+  grep -q 'KEEP=1' "$HOME/.bash_profile"
+}
+
+# --- zsh: compdef xatosi yo'q -----------------------------------------------------
+@test "zsh: yangi interaktiv login oynada 'compdef' xatosi CHIQMAYDI" {
+  [ -x /bin/zsh ] || skip "zsh yo'q"
+  do_install darwin /bin/zsh
+  run env -i HOME="$HOME" PATH=/usr/bin:/bin AIDEVIX_NO_AUTOUPDATE=1 /bin/zsh -lic 'aidevix --version'
+  [[ "$output" == *"Aidevix CLI"* ]]
+  [[ "$output" != *"compdef"* ]]
+  [[ "$output" != *"command not found"* ]]
+}
+
+# --- yakuniy xabar: sh/dash va bo'shliqli yo'l ---------------------------------------
+@test "yakuniy xabar: sh/dash uchun '.' ishlatiladi, bash/zsh uchun 'source'" {
+  do_install linux /bin/dash
+  [[ "$output" == *" . "* ]]
+  [[ "$output" != *"source "* ]]
+  do_install linux /bin/bash
+  [[ "$output" == *"source "* ]]
+}
+
+@test "yakuniy xabar: HOME'da bo'shliq bo'lsa yo'l ekranlanadi" {
+  export HOME="$BATS_TEST_TMPDIR/my home"; mkdir -p "$HOME"
+  do_install linux /bin/bash
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'my\ home/.bashrc'* ]]
+}
+
+# --- i18n: inglizcha o'rnatish aralash tilda EMAS ------------------------------------
+@test "install (EN): foydalanuvchiga ko'rinadigan qatorlar inglizcha" {
+  AIDEVIX_LANG=en do_install linux /bin/bash
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"command installed"* ]]
+  [[ "$output" == *"User configuration ready"* ]]
+  [[ "$output" == *"Detected shell configuration"* ]]
+  [[ "$output" != *"buyrug'i"* && "$output" != *"tayyorlandi"* && "$output" != *"tekshirilmoqda"* ]]
 }

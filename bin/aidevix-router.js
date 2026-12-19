@@ -200,6 +200,7 @@ function createRouter(opts) {
   const statePath = path.join(stateDir, 'router-state.json');
   const logPath = path.join(stateDir, 'router.log');
   const startedAt = now();
+  const lastResortBusy = new Set(); // models with a last-resort attempt in flight (one at a time)
 
   const st = {};
   for (const m of models) {
@@ -217,6 +218,8 @@ function createRouter(opts) {
   function hasProvider(m) { return !!providers[m.provider]; }
   // Local providers (Ollama, anything on loopback) prefill huge prompts slowly: they get a
   // long first-byte limit (AIDEVIX_ROUTER_LOCAL_TIMEOUT, default 300 s) and never escalate.
+  // "Local" means the provider base URL host is localhost, 127.0.0.1 or ::1 - so a localhost
+  // proxy in front of cloud models also gets the local (long, soft) timeouts.
   function isLocal(m) {
     if (opts.isLocal) return !!opts.isLocal(m); // test hook
     const p = providers[m.provider];
@@ -361,10 +364,10 @@ function createRouter(opts) {
       // (growing cooldown), otherwise every request would keep waiting on a dead model.
       const arm = (ms, why) => {
         if (timer) clearTimeout(timer);
-        timer = setTimeout(() => { finish({ kind: 'fail', soft: gotHeaders || loc, timedOut: true, reason: why }); req.destroy(); }, ms);
+        timer = setTimeout(() => { finish({ kind: 'fail', soft: gotHeaders || loc, timedOut: gotHeaders || loc, reason: why }); req.destroy(); }, ms);
       };
       const req = lib.request({
-        protocol: u.protocol, hostname: u.hostname, port: u.port || undefined,
+        protocol: u.protocol, hostname: u.hostname.replace(/^\[|\]$/g, ''), port: u.port || undefined,
         path: u.pathname + u.search, method: 'POST', headers,
       }, (res) => {
         const status = res.statusCode || 0;
@@ -437,7 +440,7 @@ function createRouter(opts) {
       req.on('error', (e) => finish({ kind: 'fail', reason: 'connection error: ' + (e.code || 'unknown') }));
       arm(wantStream ? firstMs : wholeMs, 'timeout before first byte');
       // Overall cap for a stream that only ever sends keep-alive comments.
-      if (wantStream) cap = setTimeout(() => { finish({ kind: 'fail', soft: gotHeaders || loc, timedOut: true, reason: 'timeout before first event' }); req.destroy(); }, wholeMs);
+      if (wantStream) cap = setTimeout(() => { finish({ kind: 'fail', soft: gotHeaders || loc, timedOut: gotHeaders || loc, reason: 'timeout before first event' }); req.destroy(); }, wholeMs);
       if (onReq) onReq(() => { if (!done) { done = true; clearTimeout(timer); if (cap) clearTimeout(cap); } req.destroy(); });
       req.end(payload);
     });
@@ -544,9 +547,13 @@ function createRouter(opts) {
     // that this request has not already tried. 404/401/429/5xx are never retried this way.
     if (!aborted) {
       const cands = models.filter((m) => hasProvider(m) && !(needsKey(m) && !keyOf(m)) &&
-        isCooling(m.id) && st[m.id].timedOut && !tried.has(m.id)).sort((x, y) => st[x.id].until - st[y.id].until);
+        isCooling(m.id) && st[m.id].timedOut && !tried.has(m.id) && !lastResortBusy.has(m.id)).sort((x, y) => st[x.id].until - st[y.id].until);
       if (cands.length) {
-        if ((await tryModel(cands[0])) === 'done') return;
+        const lr = cands[0];
+        lastResortBusy.add(lr.id);
+        let outcome;
+        try { outcome = await tryModel(lr); } finally { lastResortBusy.delete(lr.id); }
+        if (outcome === 'done') return;
       }
     }
 

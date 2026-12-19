@@ -128,7 +128,7 @@ models_probe_ollama() {
   tconn="${meta#* }"
   if (( rc == 0 )) && [[ "${meta%% *}" == "200" && -n "$out" ]]; then
     OLLAMA_UP=1; OLLAMA_TAGS="$out"
-  elif [[ "$tconn" =~ ^[0-9]+([.,][0-9]+)?$ && ! "$tconn" =~ ^0+([.,]0+)?$ ]]; then
+  elif (( rc == 28 )) && [[ "${meta%% *}" == "000" && "$tconn" =~ ^[0-9]+([.,][0-9]+)?$ && ! "$tconn" =~ ^0+([.,]0+)?$ ]]; then
     # TCP ulanish bo'ldi, lekin /api/tags kech javob berdi — Ollama band, ishlayapti.
     OLLAMA_UP=1; OLLAMA_TAGS_UNKNOWN=1
   fi

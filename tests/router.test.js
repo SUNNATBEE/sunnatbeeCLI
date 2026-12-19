@@ -815,7 +815,7 @@ test('last resort never retries 404/401 (missing model / bad key) or models this
 test('last resort picks the timed-out model whose cooldown ends soonest, at most one attempt', async () => {
   const s = await setup({
     a: () => {}, b: () => {}, c: (req, body, res) => { res.writeHead(500); res.end('x'); },
-  }, {}, { firstByteMs: 80, plainMs: 80 });
+  }, {}, { isLocal: (m) => m.id !== 'm3', localMs: 80 });
   try {
     await s.call({ model: 'auto', messages: [] });   // a,b time out (hard, growing), c 500
     s.clock.t += 1000;
@@ -824,4 +824,48 @@ test('last resort picks the timed-out model whose cooldown ends soonest, at most
     assert.strictEqual(s.up.hits.a + s.up.hits.b, hitsBefore + 1); // exactly one extra attempt
     assert.strictEqual(s.up.hits.c, 1);                            // 500 is not retried
   } finally { await s.close(); }
+});
+
+// ------------------------------------------------------------ review of last resort
+
+test('L1a: a CLOUD model that never sent headers is never retried by the last resort', async () => {
+  const s = await setup({
+    a: () => {}, b: (req, body, res) => { res.writeHead(500); res.end('x'); }, c: (req, body, res) => { res.writeHead(500); res.end('x'); },
+  }, {}, { firstByteMs: 80, plainMs: 80 });
+  try {
+    await s.call({ model: 'auto', messages: [] });
+    const st1 = (await request(s.rport, '/status', 'GET')).json;
+    assert.strictEqual(st1.models[0].failures, 1);          // hard, growing cooldown
+    const r = await s.call({ model: 'auto', messages: [] });
+    assert.strictEqual(r.status, 503);                       // immediate
+    assert.strictEqual(s.up.hits.a, 1);
+  } finally { await s.close(); }
+});
+
+test('L1b: parallel requests do not stack on a hung model (one last-resort attempt in flight)', async () => {
+  const s = await setup({
+    a: okJson('a'), b: okJson('b'),
+    c: () => { /* hangs */ },
+  }, { KEY_A: '', KEY_B: '' }, { isLocal: (m) => m.id === 'm3', localMs: 150 });
+  try {
+    await s.call({ model: 'auto', messages: [] });           // times out, soft cooldown
+    assert.strictEqual(s.up.hits.c, 1);
+    const rs = await Promise.all([1, 2, 3, 4, 5].map(() => s.call({ model: 'auto', messages: [] })));
+    assert.ok(rs.every((r) => r.status === 503));
+    assert.strictEqual(s.up.hits.c, 2);                      // exactly one extra attempt, not five
+  } finally { await s.close(); }
+});
+
+test('L4: IPv6 literal provider URL works and counts as local', async (t) => {
+  const srv = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"choices":[]}'); });
+  const port = await new Promise((resolve, reject) => { srv.once('error', reject); srv.listen(0, '::1', () => resolve(srv.address().port)); })
+    .catch(() => null);
+  if (!port) return t.skip('no IPv6 loopback');
+  const cat = parseConf([`#@provider v6|http://[::1]:${port}/v1||`, 'x|v6|m|X|-|1|d'].join('\n'));
+  const r = createRouter({ catalogue: cat, env: {}, stateDir: fs.mkdtempSync(path.join(os.tmpdir(), 'aidevix-router-')) });
+  const rport = await listen(r.server);
+  try {
+    const res = await request(rport, '/v1/chat/completions', 'POST', { model: 'auto', messages: [] });
+    assert.strictEqual(res.status, 200);
+  } finally { r.server.close(); srv.close(); }
 });

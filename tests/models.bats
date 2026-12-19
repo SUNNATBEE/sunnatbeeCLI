@@ -481,3 +481,10 @@ stub_curl() {   # stub_curl <stdout> <exit-kodi>
   [[ "$(grep -E ' qwen3-coder ' <<<"$output")" == *local* ]]
   [[ "$(grep -E ' qwen3-coder-next ' <<<"$output")" == *"not pulled"* ]]
 }
+
+@test "ollama probe: 11434'da boshqa xizmat HTTP xato (404) qaytarsa -> 'ollama off'" {
+  stub_curl '<html>nope</html>\n404 0.000500' 0
+  AIDEVIX_UI_DUMP=1 run bash "$SELECTOR" --models
+  [[ "$output" == *"ollama off"* ]]
+  [[ "$output" != *"Qwen3 Coder (local)"*"  local"* ]]
+}

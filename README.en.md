@@ -384,6 +384,8 @@ left alone, and with no model selected nothing changes. After exporting new keys
 restart the router (`aidevix --router restart`; `--router status` shows key drift). The router listens on loopback only, requires a random token (`router.token`, 0600) and rejects browser requests (Origin). Your own models:
 `~/.config/ai-cli/models.conf` (same ID: yours wins).
 
+A provider is "local" when its base URL host is `localhost`, `127.0.0.1` or `::1` (Ollama). Local providers get a long wait (`AIDEVIX_ROUTER_LOCAL_TIMEOUT`, default 300 s - local prefill is slow) and only a short (30 s) "soft" cooldown on timeouts; **a localhost proxy in front of cloud models gets these local rules too**.
+
 ## 🔐 Login / API keys
 
 Most AI CLIs require **login** or an **API key** before they work. Aidevix makes

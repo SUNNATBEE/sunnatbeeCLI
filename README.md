@@ -470,6 +470,8 @@ tanlanmagan bo'lsa hech narsa o'zgarmaydi. Kalitlarni o'rnatgach routerni
 qayta ishga tushiring (`aidevix --router restart`; `--router status` kalit farqini ko'rsatadi). Router faqat loopback'da, tasodifiy token (`router.token`, 0600) bilan ishlaydi; brauzer so'rovlari (Origin) rad etiladi. Foydalanuvchi modellari:
 `~/.config/ai-cli/models.conf` (bir xil ID bo'lsa sizniki ustun).
 
+Lokal provayder = base URL hosti `localhost`, `127.0.0.1` yoki `::1` (Ollama). Ular uzun kutish oladi (`AIDEVIX_ROUTER_LOCAL_TIMEOUT`, std 300 s — lokal prefill sekin) va timeout uchun faqat qisqa (30 s) "yumshoq" sovish; **localhost'dagi proksi orqali bulut modellari ham shu lokal qoidalarni oladi**.
+
 ## 🔐 Login / API kalitlar
 
 Ko'pchilik AI CLI'lar ishlashidan oldin **hisobga kirish (login)** yoki **API

@@ -195,13 +195,15 @@ function createRouter(opts) {
   const plainMs = opts.plainMs || Math.round(timeoutS * 1000);
   const streamFirstMs = opts.firstByteMs || Math.min(30000, plainMs);
   const idleMs = opts.idleMs || 120000;
+  const localS = parseFloat(env.AIDEVIX_ROUTER_LOCAL_TIMEOUT) > 0 ? parseFloat(env.AIDEVIX_ROUTER_LOCAL_TIMEOUT) : 300;
+  const localMs = opts.localMs || Math.round(localS * 1000);
   const statePath = path.join(stateDir, 'router-state.json');
   const logPath = path.join(stateDir, 'router.log');
   const startedAt = now();
 
   const st = {};
   for (const m of models) {
-    st[m.id] = { until: 0, failures: 0, lastError: '', total: 0, ok: 0, failed: 0 };
+    st[m.id] = { until: 0, failures: 0, lastError: '', total: 0, ok: 0, failed: 0, timedOut: false };
   }
   let lastServed = null;
   let lastServedAt = 0;
@@ -213,6 +215,14 @@ function createRouter(opts) {
   }
   function needsKey(m) { const p = providers[m.provider]; return !!(p && p.keyVar); }
   function hasProvider(m) { return !!providers[m.provider]; }
+  // Local providers (Ollama, anything on loopback) prefill huge prompts slowly: they get a
+  // long first-byte limit (AIDEVIX_ROUTER_LOCAL_TIMEOUT, default 300 s) and never escalate.
+  function isLocal(m) {
+    if (opts.isLocal) return !!opts.isLocal(m); // test hook
+    const p = providers[m.provider];
+    if (!p) return false;
+    try { const h = new URL(p.base).hostname.replace(/^\[|\]$/g, ''); return h === 'localhost' || h === '127.0.0.1' || h === '::1'; } catch (_) { return false; }
+  }
 
   function redact(text) {
     let s = String(text || '');
@@ -269,9 +279,10 @@ function createRouter(opts) {
   // ---- state helpers
   function isCooling(id) { return st[id].until > now(); }
 
-  function markFail(m, reason, headers, soft) {
+  function markFail(m, reason, headers, soft, timedOut) {
     const s = st[m.id];
     s.failed += 1;
+    s.timedOut = !!timedOut;
     // A burst of concurrent failures must not compound: if the model is already
     // cooling, the first failure set the cooldown - keep it.
     if (s.until > now()) return;
@@ -295,6 +306,7 @@ function createRouter(opts) {
   function markOk(m) {
     const s = st[m.id];
     s.ok += 1;
+    s.timedOut = false;
     s.failures = 0;
     s.until = 0;
     lastServed = m.id;
@@ -338,6 +350,10 @@ function createRouter(opts) {
       let timer = null;
       let cap = null;
       let gotHeaders = false;
+      const loc = isLocal(m);
+      const firstMs = loc ? localMs : streamFirstMs;
+      const wholeMs = loc ? localMs : plainMs;
+      const idleLim = loc ? Math.max(idleMs, localMs) : idleMs;
       const finish = (v) => { if (done) return; done = true; if (timer) clearTimeout(timer); if (cap) clearTimeout(cap); resolve(v); };
       // Liveness timer: ANY received byte (including SSE ":" keep-alives) re-arms it, so a
       // slow-but-alive model is never cut. Only a model that ANSWERED (headers) and then went
@@ -345,7 +361,7 @@ function createRouter(opts) {
       // (growing cooldown), otherwise every request would keep waiting on a dead model.
       const arm = (ms, why) => {
         if (timer) clearTimeout(timer);
-        timer = setTimeout(() => { finish({ kind: 'fail', soft: gotHeaders, reason: why }); req.destroy(); }, ms);
+        timer = setTimeout(() => { finish({ kind: 'fail', soft: gotHeaders || loc, timedOut: true, reason: why }); req.destroy(); }, ms);
       };
       const req = lib.request({
         protocol: u.protocol, hostname: u.hostname, port: u.port || undefined,
@@ -357,8 +373,8 @@ function createRouter(opts) {
         // Headers arrived: the first-byte wait is over. From here only silence between
         // chunks counts (never a total time limit on a healthy answer).
         const streamMode = wantStream && !/json/i.test(ct);
-        arm(streamMode ? streamFirstMs : idleMs, streamMode ? 'timeout waiting for first event' : 'idle timeout');
-        res.on('data', () => { if (!done) arm(streamMode ? streamFirstMs : idleMs, streamMode ? 'timeout waiting for first event' : 'idle timeout'); });
+        arm(streamMode ? firstMs : idleLim, streamMode ? 'timeout waiting for first event' : 'idle timeout');
+        res.on('data', () => { if (!done) arm(streamMode ? firstMs : idleLim, streamMode ? 'timeout waiting for first event' : 'idle timeout'); });
         if (status >= 200 && status < 300) {
           if (!wantStream || /json/i.test(ct)) {
             // Buffer the whole body: a 200 may still carry {"error":...} (OpenRouter does this).
@@ -419,9 +435,9 @@ function createRouter(opts) {
         res.on('error', () => finish({ kind: 'fail', reason: 'HTTP ' + status + ' read error', headers: res.headers }));
       });
       req.on('error', (e) => finish({ kind: 'fail', reason: 'connection error: ' + (e.code || 'unknown') }));
-      arm(wantStream ? streamFirstMs : plainMs, 'timeout before first byte');
+      arm(wantStream ? firstMs : wholeMs, 'timeout before first byte');
       // Overall cap for a stream that only ever sends keep-alive comments.
-      if (wantStream) cap = setTimeout(() => { finish({ kind: 'fail', soft: gotHeaders, reason: 'timeout before first event' }); req.destroy(); }, plainMs);
+      if (wantStream) cap = setTimeout(() => { finish({ kind: 'fail', soft: gotHeaders || loc, timedOut: true, reason: 'timeout before first event' }); req.destroy(); }, wholeMs);
       if (onReq) onReq(() => { if (!done) { done = true; clearTimeout(timer); if (cap) clearTimeout(cap); } req.destroy(); });
       req.end(payload);
     });
@@ -472,45 +488,66 @@ function createRouter(opts) {
     let abortFn = null;
     res.on('close', () => { if (!res.writableEnded) { aborted = true; if (abortFn) abortFn(); } });
 
-    for (const m of chainFor(requested)) {
-      if (aborted) return;
-      if (!hasProvider(m)) continue;
-      if (needsKey(m) && !keyOf(m)) continue;
-      if (isCooling(m.id)) continue;
+    const tried = new Set();
+    // One attempt on model m. 'done' = a response was sent (or the client left), 'next' = failed.
+    const tryModel = async (m) => {
+      tried.add(m.id);
       st[m.id].total += 1;
       const r = await attempt(m, body, wantStream, (fn) => { abortFn = fn; });
       abortFn = null;
-      if (aborted) { if (r.res) r.res.destroy(); if (r.req) r.req.destroy(); return; }
+      if (aborted) { if (r.res) r.res.destroy(); if (r.req) r.req.destroy(); return 'done'; }
       if (r.kind === 'ok') {
         markOk(m);
         log('model=' + (requested || 'auto') + ' served=' + m.id + ' status=' + r.status +
           (trail.length ? ' fallback=' + trail.join(',') : '') + ' stream=' + (wantStream ? 1 : 0) + ' ms=' + (now() - t0));
         if (r.buffered) {
           res.writeHead(r.status, outHeaders(r.headers, { 'content-length': r.buffered.length, 'x-aidevix-model': m.id }));
-          return res.end(r.buffered);
+          res.end(r.buffered);
+          return 'done';
         }
         res.writeHead(r.status, outHeaders(r.headers, { 'x-aidevix-model': m.id }));
         if (r.head && r.head.length) res.write(r.head);
-        if (r.ended) { res.end(); return; }
+        if (r.ended) { res.end(); return 'done'; }
         // Committed stream: tear everything down together, never leak the upstream socket.
         const kill = () => { r.res.destroy(); r.req.destroy(); };
         res.on('close', kill);
         r.res.on('error', () => res.destroy());
         r.res.on('close', () => { if (!res.writableEnded) res.destroy(); });
-        r.res.setTimeout(idleMs, () => { log('served=' + m.id + ' idle timeout'); kill(); });
+        r.res.setTimeout(isLocal(m) ? Math.max(idleMs, localMs) : idleMs, () => { log('served=' + m.id + ' idle timeout'); kill(); });
         r.res.pipe(res);
         r.res.resume();
-        return;
+        return 'done';
       }
       if (r.kind === 'pass') {
         // Client error (e.g. 400 context_length_exceeded): hand it back, no cooldown.
         log('model=' + (requested || 'auto') + ' served=' + m.id + ' status=' + r.status + ' passthrough' +
           (trail.length ? ' fallback=' + trail.join(',') : ''));
         res.writeHead(r.status, { 'content-type': r.headers['content-type'] || 'application/json', 'content-length': r.body.length, 'x-aidevix-model': m.id });
-        return res.end(r.body);
+        res.end(r.body);
+        return 'done';
       }
-      markFail(m, r.reason || 'failed', r.headers, r.soft);
+      markFail(m, r.reason || 'failed', r.headers, r.soft, r.timedOut);
       trail.push(m.id + ':' + redact(r.reason || 'failed').replace(/[\s,]+/g, '_').slice(0, 60));
+      return 'next';
+    };
+
+    for (const m of chainFor(requested)) {
+      if (aborted) return;
+      if (!hasProvider(m)) continue;
+      if (needsKey(m) && !keyOf(m)) continue;
+      if (isCooling(m.id)) continue;
+      if ((await tryModel(m)) === 'done') return;
+    }
+
+    // Last resort: everything is cooling or failed. A model that failed ONLY by timeout
+    // (slow, not broken) deserves one more try - the one whose cooldown ends soonest and
+    // that this request has not already tried. 404/401/429/5xx are never retried this way.
+    if (!aborted) {
+      const cands = models.filter((m) => hasProvider(m) && !(needsKey(m) && !keyOf(m)) &&
+        isCooling(m.id) && st[m.id].timedOut && !tried.has(m.id)).sort((x, y) => st[x.id].until - st[y.id].until);
+      if (cands.length) {
+        if ((await tryModel(cands[0])) === 'done') return;
+      }
     }
 
     // Nobody could serve it.

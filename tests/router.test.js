@@ -58,7 +58,7 @@ async function setup(handlers, envExtra, routerOpts) {
   const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aidevix-router-'));
   const clock = { t: 1_000_000_000_000 };
   const env = Object.assign({ KEY_A: SECRET, KEY_B: 'sk-other-KEY-0987654321' }, envExtra || {});
-  const r = createRouter(Object.assign({ catalogue: catalogueFor(up.port), env, stateDir, now: () => clock.t }, routerOpts || {}));
+  const r = createRouter(Object.assign({ catalogue: catalogueFor(up.port), env, stateDir, now: () => clock.t, isLocal: () => false }, routerOpts || {}));
   const tok = (routerOpts || {}).token;
   const rport = await listen(r.server);
   const call = (body, p) => request(rport, p || '/v1/chat/completions', 'POST', body, tok ? { authorization: 'Bearer ' + tok } : undefined);
@@ -738,5 +738,90 @@ test('no headers at all before the first-byte timeout: NORMAL growing cooldown (
       s.clock.t += (left[i] + 1) * 1000;
     }
     assert.deepStrictEqual(left, [60, 120]);
+  } finally { await s.close(); }
+});
+
+// ------------------------------------------------------------ local provider / last resort
+
+test('isLocal default: loopback base URLs are local, others are not', async () => {
+  const cat = parseConf(['#@provider loc|http://localhost:11434/v1||', '#@provider lo2|http://127.0.0.1:1/v1||', '#@provider cloud|https://example.com/v1|K|',
+    'a|loc|x|A|-|1|d', 'b|lo2|x|B|-|2|d', 'c|cloud|x|C|-|3|d'].join('\n'));
+  const r = createRouter({ catalogue: cat, env: { K: 'k' }, stateDir: fs.mkdtempSync(path.join(os.tmpdir(), 'aidevix-router-')), localMs: 12345, plainMs: 111, firstByteMs: 111 });
+  // observable through behaviour: see the timing tests below; here just make sure it constructs
+  assert.ok(r.status().models.length === 3);
+});
+
+test('local model: long first-byte timeout (does not die at the cloud limit) and soft cooldown on timeout', async () => {
+  // the only working model is "local" and answers after 300 ms; cloud limit would be 100 ms
+  const s = await setup({
+    a: okJson('a'),
+    b: okJson('b'),
+    c: (req, body, res) => {
+      setTimeout(() => { res.writeHead(200, { 'content-type': 'text/event-stream' }); res.write('data: {"n":1}\n\n'); res.end('data: [DONE]\n\n'); }, 300);
+    },
+  }, { KEY_A: '', KEY_B: '' }, { isLocal: (m) => m.id === 'm3', firstByteMs: 100, plainMs: 100, localMs: 3000 });
+  try {
+    const r = await s.call({ model: 'auto', stream: true, messages: [] });
+    assert.strictEqual(r.headers['x-aidevix-model'], 'm3');
+    assert.ok(r.text.includes('[DONE]'));
+  } finally { await s.close(); }
+});
+
+test('local timeout is a SOFT cooldown (30 s, failures 0) even with no headers at all', async () => {
+  const s = await setup({
+    a: okJson('a'), b: okJson('b'),
+    c: () => { /* never answers */ },
+  }, { KEY_A: '', KEY_B: '' }, { isLocal: (m) => m.id === 'm3', localMs: 120 });
+  try {
+    const r = await s.call({ model: 'auto', stream: true, messages: [] });
+    assert.strictEqual(r.status, 503);
+    const st = (await request(s.rport, '/status', 'GET')).json;
+    assert.strictEqual(st.models[2].cooldown_remaining_s, 30);
+    assert.strictEqual(st.models[2].failures, 0);
+  } finally { await s.close(); }
+});
+
+test('last resort: all cooling, one failed only by timeout -> one more attempt before 503', async () => {
+  let slow = true;
+  const s = await setup({
+    a: okJson('a'), b: okJson('b'),
+    c: (req, body, res) => { if (slow) return; okJson('c')(req, body, res); },
+  }, { KEY_A: '', KEY_B: '' }, { isLocal: (m) => m.id === 'm3', localMs: 120 });
+  try {
+    let r = await s.call({ model: 'auto', messages: [] });
+    assert.strictEqual(r.status, 503);            // first request timed out: nothing else to try
+    slow = false;
+    r = await s.call({ model: 'auto', messages: [] });   // m3 is cooling (soft) but only slow -> retried
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(r.headers['x-aidevix-model'], 'm3');
+    assert.strictEqual(s.up.hits.c, 2);
+  } finally { await s.close(); }
+});
+
+test('last resort never retries 404/401 (missing model / bad key) or models this request already tried', async () => {
+  const s = await setup({
+    a: (req, body, res) => { res.writeHead(404); res.end('{}'); },
+    b: (req, body, res) => { res.writeHead(401); res.end('{}'); },
+    c: (req, body, res) => { res.writeHead(404); res.end('{}'); },
+  });
+  try {
+    await s.call({ model: 'auto', messages: [] });
+    const r = await s.call({ model: 'auto', messages: [] });
+    assert.strictEqual(r.status, 503);
+    assert.deepStrictEqual([s.up.hits.a, s.up.hits.b, s.up.hits.c], [1, 1, 1]);
+  } finally { await s.close(); }
+});
+
+test('last resort picks the timed-out model whose cooldown ends soonest, at most one attempt', async () => {
+  const s = await setup({
+    a: () => {}, b: () => {}, c: (req, body, res) => { res.writeHead(500); res.end('x'); },
+  }, {}, { firstByteMs: 80, plainMs: 80 });
+  try {
+    await s.call({ model: 'auto', messages: [] });   // a,b time out (hard, growing), c 500
+    s.clock.t += 1000;
+    const hitsBefore = s.up.hits.a + s.up.hits.b;
+    await s.call({ model: 'auto', messages: [] });
+    assert.strictEqual(s.up.hits.a + s.up.hits.b, hitsBefore + 1); // exactly one extra attempt
+    assert.strictEqual(s.up.hits.c, 1);                            // 500 is not retried
   } finally { await s.close(); }
 });

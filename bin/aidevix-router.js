@@ -91,7 +91,7 @@ function defaultStateDir(env) {
 // ------------------------------------------------------------- header utils
 
 /** Parse "1s", "2m", "1m30s", "250ms", "12", epoch seconds/ms or HTTP date -> seconds from now. */
-function parseResetSeconds(value, nowMs) {
+function parseResetSeconds(value, nowMs, guessMs) {
   if (value === undefined || value === null) return null;
   const s = String(value).trim();
   if (!s) return null;
@@ -101,7 +101,7 @@ function parseResetSeconds(value, nowMs) {
     if (n > 1e9) return Math.max(0, n - nowMs / 1000);    // epoch s
     // Ambiguous plain numbers: above 3600 they are read as MILLISECONDS (nobody asks a free
     // tier for >1h in seconds; a too-short cooldown self-corrects, a too-long one blocks a model).
-    if (n > 3600) return n / 1000;
+    if (guessMs && n > 3600) return n / 1000;
     return n;                                              // delta seconds
   }
   const re = /(\d+(?:\.\d+)?)(ms|h|m|s)/g;
@@ -124,12 +124,12 @@ function parseResetSeconds(value, nowMs) {
  * is 0 (the binding limit), otherwise take the largest.
  */
 function cooldownFromHeaders(headers, nowMs) {
-  const ra = parseResetSeconds(headers['retry-after'], nowMs);
+  const ra = parseResetSeconds(headers['retry-after'], nowMs, false); // always seconds per HTTP
   if (ra !== null && ra > 0) return ra;
   const all = []; const zero = [];
   for (const k of Object.keys(headers)) {
     if (!k.startsWith('x-ratelimit-reset')) continue;
-    const v = parseResetSeconds(headers[k], nowMs);
+    const v = parseResetSeconds(headers[k], nowMs, true); // vendor-specific: s or ms
     if (v === null || !(v > 0)) continue;
     all.push(v);
     const rem = headers['x-ratelimit-remaining' + k.slice('x-ratelimit-reset'.length)];
@@ -337,19 +337,22 @@ function createRouter(opts) {
       let done = false;
       let timer = null;
       let cap = null;
+      let gotHeaders = false;
       const finish = (v) => { if (done) return; done = true; if (timer) clearTimeout(timer); if (cap) clearTimeout(cap); resolve(v); };
       // Liveness timer: ANY received byte (including SSE ":" keep-alives) re-arms it, so a
-      // slow-but-alive model is never cut. A model that goes silent is skipped with a SOFT
-      // cooldown (see markFail), not punished like a real failure.
+      // slow-but-alive model is never cut. Only a model that ANSWERED (headers) and then went
+      // silent gets the SOFT cooldown; one that never answers at all is a normal failure
+      // (growing cooldown), otherwise every request would keep waiting on a dead model.
       const arm = (ms, why) => {
         if (timer) clearTimeout(timer);
-        timer = setTimeout(() => { finish({ kind: 'fail', soft: true, reason: why }); req.destroy(); }, ms);
+        timer = setTimeout(() => { finish({ kind: 'fail', soft: gotHeaders, reason: why }); req.destroy(); }, ms);
       };
       const req = lib.request({
         protocol: u.protocol, hostname: u.hostname, port: u.port || undefined,
         path: u.pathname + u.search, method: 'POST', headers,
       }, (res) => {
         const status = res.statusCode || 0;
+        gotHeaders = true;
         const ct = String(res.headers['content-type'] || '');
         // Headers arrived: the first-byte wait is over. From here only silence between
         // chunks counts (never a total time limit on a healthy answer).
@@ -418,7 +421,7 @@ function createRouter(opts) {
       req.on('error', (e) => finish({ kind: 'fail', reason: 'connection error: ' + (e.code || 'unknown') }));
       arm(wantStream ? streamFirstMs : plainMs, 'timeout before first byte');
       // Overall cap for a stream that only ever sends keep-alive comments.
-      if (wantStream) cap = setTimeout(() => { finish({ kind: 'fail', soft: true, reason: 'timeout before first event' }); req.destroy(); }, plainMs);
+      if (wantStream) cap = setTimeout(() => { finish({ kind: 'fail', soft: gotHeaders, reason: 'timeout before first event' }); req.destroy(); }, plainMs);
       if (onReq) onReq(() => { if (!done) { done = true; clearTimeout(timer); if (cap) clearTimeout(cap); } req.destroy(); });
       req.end(payload);
     });

@@ -577,11 +577,12 @@ test('cooldownFromHeaders: Retry-After 0 does not shadow a real reset; binding l
 
 test('parseResetSeconds: plain numbers above 3600 are milliseconds (documented heuristic)', () => {
   const now = 1_700_000_000_000;
-  assert.strictEqual(parseResetSeconds('60000', now), 60);
-  assert.strictEqual(parseResetSeconds('3600', now), 3600);
-  assert.strictEqual(parseResetSeconds('3601', now), 3.601);
-  assert.strictEqual(parseResetSeconds('90000', now), 90);
+  assert.strictEqual(parseResetSeconds('60000', now, true), 60);
+  assert.strictEqual(parseResetSeconds('3600', now, true), 3600);
+  assert.strictEqual(parseResetSeconds('3601', now, true), 3.601);
+  assert.strictEqual(parseResetSeconds('90000', now, true), 90);
   assert.strictEqual(parseResetSeconds('120', now), 120);
+  assert.strictEqual(parseResetSeconds('60000', now), 60000); // no heuristic unless asked
 });
 
 // ------------------------------------------------------------ second review
@@ -698,4 +699,44 @@ test('restart reuses the existing token so open agents keep working', async () =
     const r = await request(port, '/status', 'GET', undefined, { authorization: 'Bearer ' + tok });
     assert.strictEqual(r.status, 200);
   } finally { b.kill(); }
+});
+
+// ------------------------------------------------------------ final round
+
+test('Retry-After is always seconds: 86400 is not read as milliseconds; x-ratelimit-reset 60000 is', () => {
+  const now = 1_700_000_000_000;
+  assert.strictEqual(cooldownFromHeaders({ 'retry-after': '86400' }, now), 86400);
+  assert.strictEqual(cooldownFromHeaders({ 'x-ratelimit-reset': '60000' }, now), 60);
+});
+
+test('Retry-After: 86400 cools the model for the capped 6h, not ~86 s', async () => {
+  const s = await setup({
+    a: (req, body, res) => { res.writeHead(429, { 'retry-after': '86400' }); res.end('{}'); },
+    b: okJson('b'),
+    c: okJson('c'),
+  });
+  try {
+    await s.call({ model: 'auto', messages: [] });
+    const st = (await request(s.rport, '/status', 'GET')).json;
+    assert.strictEqual(st.models[0].cooldown_remaining_s, 6 * 3600);
+  } finally { await s.close(); }
+});
+
+test('no headers at all before the first-byte timeout: NORMAL growing cooldown (60, 120, ...)', async () => {
+  const s = await setup({
+    a: () => { /* accepts the request, never answers */ },
+    b: okJson('b'),
+    c: okJson('c'),
+  }, {}, { firstByteMs: 80, plainMs: 80 });
+  try {
+    const left = [];
+    for (let i = 0; i < 2; i++) {
+      await s.call({ model: 'auto', stream: i === 0, messages: [] });
+      const st = (await request(s.rport, '/status', 'GET')).json;
+      left.push(st.models[0].cooldown_remaining_s);
+      assert.strictEqual(st.models[0].failures, i + 1);
+      s.clock.t += (left[i] + 1) * 1000;
+    }
+    assert.deepStrictEqual(left, [60, 120]);
+  } finally { await s.close(); }
 });

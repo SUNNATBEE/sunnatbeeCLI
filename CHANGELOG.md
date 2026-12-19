@@ -24,10 +24,16 @@ loyiha [Semantik versiyalash](https://semver.org/lang/uz/) (SemVer)ga amal qilad
   (`Retry-After`/`x-ratelimit-reset*` hurmat qilinadi, aks holda 60s dan 1 soatgacha
   ikki barobar), keyingi bepul modelga o'tiladi; sovish tugagach qaytadi. Sovish holati
   `router-state.json` da saqlanadi; log `router.log` (hajm cheklangan, kalitsiz).
-  `aidevix --router start|stop|status|logs`.
+  `aidevix --router start|stop|restart|status|logs`.
 - Model tanlangan bo'lsa Qwen Code va Aider ishga tushganda router avtomatik yoqiladi
   va `OPENAI_*` muhiti beriladi (Aider'ga `--model openai/<model>`).
 - Router xavfsizligi: faqat loopback Host, Origin rad etiladi, tasodifiy Bearer token; 400 `context_length_exceeded` kabi mijoz xatolari cooldown QILMAYDI; 200+error tanasi fallback beradi; `--router restart`; PID emas, `/health` bo'yicha tekshiruv.
+- Router timeoutlari: bulut `AIDEVIX_ROUTER_TIMEOUT` (std 90 s; stream birinchi hodisa 30 s),
+  lokal (Ollama, `localhost`/`127.0.0.1`/`::1`) `AIDEVIX_ROUTER_LOCAL_TIMEOUT` (std 300 s)
+  va timeout uchun yumshoq 30 s sovish. Hamma model soviyotganda faqat timeout bilan sovigan
+  model bir marta qayta sinaladi ("last resort", bir vaqtda bittadan). Token `router.token`
+  qayta ishga tushirishda saqlanadi; `Retry-After` doim soniya.
+- Qwen Code'ga `--auth-type openai`, Aider'ga `--no-show-model-warnings` qo'shiladi.
 - Testlar: `tests/models.bats`, `tests/router.test.js` (`npm run test:router`;
   CI va `make check`'da).
 

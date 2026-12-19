@@ -443,8 +443,8 @@ o'rnatishni taklif qiladi:
 ## 🆓 Bepul kodlash modellari va avto-router (`--models`)
 
 Aidevix faqat **kodlash** modellari katalogini (`config/models.conf`) olib yuradi:
-Nemotron 3 Ultra, Kimi K3.1 Pro, GLM-5.3, Qwen4, MiniMax va lokal Ollama
-(`qwen3-coder`, ...). Provayderlar: OpenRouter va NVIDIA (`build.nvidia.com`
+Nemotron 3 Ultra, Kimi K3.1 Pro, GLM-5.3, Qwen4, MiniMax, Nemotron VL, Gemma 4 va lokal
+Ollama (`qwen3-coder`, `qwen3-coder-next`). Provayderlar: OpenRouter va NVIDIA (`build.nvidia.com`
 bepul tier) kalitlari, Ollama esa kalitsiz.
 
 ```bash
@@ -457,20 +457,28 @@ aidevix --router status     # router: faol model, sovuyotgan modellar + qolgan v
 Holat: `ready` (kalit bor) · `needs key` (qaysi `*_API_KEY` va qayerdan olish
 ko'rsatiladi) · `local` (Ollama ishlayapti va model yuklangan). Birinchi qator —
 **Avto (router)**: `bin/aidevix-router.js` (Node ≥ 14, bog'liqliksiz) `127.0.0.1:4141`
-da OpenAI-mos proksi bo'lib, limit/quota (429, 402, 5xx, timeout) bo'lsa modelni
-sovitib (`Retry-After` hurmat qilinadi, aks holda 60s → 120s → … 1 soat) keyingi
+da OpenAI-mos proksi bo'lib, limit/quota (429, 402, 5xx, timeout, ulanish xatosi, 401/403/404)
+bo'lsa modelni sovitib (`Retry-After` / `x-ratelimit-reset*` hurmat qilinadi — 6 soatgacha,
+aks holda 60s → 120s → … 1 soat) keyingi
 bepul modelga o'tadi; sovish tugagach avtomatik qaytadi. Streamda fallback faqat
-birinchi baytdan OLDIN. Kalitlar logga yozilmaydi.
+birinchi baytdan OLDIN. 400 faqat aniq `rate_limit`/`quota` kodi bilan fallback beradi;
+`context_length` kabi mijoz xatolari agentga o'zgarishsiz qaytadi. Kalitlar logga yozilmaydi.
+
+Timeoutlar: bulut — `AIDEVIX_ROUTER_TIMEOUT` (std 90 s, stream'da birinchi hodisa 30 s,
+jim turish 120 s). Hamma model soviyotgan bo'lsa, faqat **timeout** tufayli sovigan
+(sekin, lekin ishlaydigan) model bir marta qayta sinaladi ("last resort"; bir vaqtda
+bittadan). 404/401/429/5xx bunday qayta sinalmaydi.
 
 Model tanlangan bo'lsa **Qwen Code** va **Aider** ishga tushganda router o'zi
-yoqiladi va `OPENAI_BASE_URL`/`OPENAI_API_BASE`/`OPENAI_API_KEY=aidevix-local`/
-`OPENAI_MODEL` shu agent uchun beriladi (sizning OPENAI_* qiymatlaringiz O'SHA
+yoqiladi va `OPENAI_BASE_URL`/`OPENAI_API_BASE`/`OPENAI_API_KEY` (= router tokeni)/
+`OPENAI_MODEL` shu agent uchun beriladi; Qwen Code'ga `--auth-type openai` (Qwen OAuth
+o'rniga), Aider'ga `--model openai/<model> --no-show-model-warnings` qo'shiladi (sizning OPENAI_* qiymatlaringiz O'SHA
 ishga tushirish uchun almashtiriladi). Boshqa agentlarga tegilmaydi. Model
 tanlanmagan bo'lsa hech narsa o'zgarmaydi. Kalitlarni o'rnatgach routerni
 qayta ishga tushiring (`aidevix --router restart`; `--router status` kalit farqini ko'rsatadi). Router faqat loopback'da, tasodifiy token (`router.token`, 0600) bilan ishlaydi; brauzer so'rovlari (Origin) rad etiladi. Foydalanuvchi modellari:
 `~/.config/ai-cli/models.conf` (bir xil ID bo'lsa sizniki ustun).
 
-Lokal provayder = base URL hosti `localhost`, `127.0.0.1` yoki `::1` (Ollama). Ular uzun kutish oladi (`AIDEVIX_ROUTER_LOCAL_TIMEOUT`, std 300 s — lokal prefill sekin) va timeout uchun faqat qisqa (30 s) "yumshoq" sovish; **localhost'dagi proksi orqali bulut modellari ham shu lokal qoidalarni oladi**.
+Lokal provayder = base URL hosti `localhost`, `127.0.0.1` yoki `::1` (Ollama). Ular uzun kutish oladi (`AIDEVIX_ROUTER_LOCAL_TIMEOUT`, std 300 s — lokal prefill sekin) va timeout uchun faqat qisqa (30 s) "yumshoq" sovish; Ollama band bo'lsa (javob sekin) menyu uni `off` emas, `local` deb ko'rsatadi; **localhost'dagi proksi orqali bulut modellari ham shu lokal qoidalarni oladi**.
 
 ## 🔐 Login / API kalitlar
 

@@ -359,7 +359,8 @@ export AIDEVIX_ICONS=nerd  # for one session (overrides the saved choice)
 ## 🆓 Free coding models and the auto-router (`--models`)
 
 Aidevix ships a **coding-only** model catalogue (`config/models.conf`): Nemotron 3
-Ultra, Kimi K3.1 Pro, GLM-5.3, Qwen4, MiniMax and local Ollama (`qwen3-coder`, ...).
+Ultra, Kimi K3.1 Pro, GLM-5.3, Qwen4, MiniMax, Nemotron VL, Gemma 4 and local Ollama
+(`qwen3-coder`, `qwen3-coder-next`).
 Providers: OpenRouter and NVIDIA (`build.nvidia.com` free tier) keys; Ollama needs none.
 
 ```bash
@@ -372,19 +373,26 @@ aidevix --router status     # router: active model, cooling models + time left
 Status: `ready` (key present) · `needs key` (shows which `*_API_KEY` and where to
 get it) · `local` (Ollama running, model pulled). The first row is **Auto (router)**:
 `bin/aidevix-router.js` (Node >= 14, zero dependencies) is an OpenAI-compatible proxy
-on `127.0.0.1:4141`. On a limit/quota (429, 402, 5xx, timeout) it cools the model
-(`Retry-After` honoured, else 60s -> 120s -> ... 1h) and moves to the next free model;
+on `127.0.0.1:4141`. On a limit/quota (429, 402, 5xx, timeout, connection error, 401/403/404)
+it cools the model (`Retry-After` / `x-ratelimit-reset*` honoured up to 6h, else 60s -> 120s -> ... 1h) and moves to the next free model;
 when the cooldown ends it switches back automatically. In streams, fallback happens
-only BEFORE the first byte. Keys are never logged.
+only BEFORE the first byte. A 400 falls back only with an explicit `rate_limit`/`quota`
+code; client errors such as `context_length` go back to the agent unchanged. Keys are never logged.
+
+Timeouts: cloud - `AIDEVIX_ROUTER_TIMEOUT` (default 90 s; streams 30 s to the first event,
+120 s idle). When every model is cooling, a model that cooled ONLY because of a **timeout**
+(slow, not broken) gets one more try ("last resort", one at a time). 404/401/429/5xx are
+never retried that way.
 
 With a model selected, launching **Qwen Code** or **Aider** starts the router and sets
-`OPENAI_BASE_URL`/`OPENAI_API_BASE`/`OPENAI_API_KEY=aidevix-local`/`OPENAI_MODEL`
-for that launch only (your own OPENAI_* values are overridden for it). Other agents are
+`OPENAI_BASE_URL`/`OPENAI_API_BASE`/`OPENAI_API_KEY` (= the router token)/`OPENAI_MODEL`
+for that launch only; Qwen Code also gets `--auth-type openai` (instead of Qwen OAuth) and
+Aider `--model openai/<model> --no-show-model-warnings` (your own OPENAI_* values are overridden for it). Other agents are
 left alone, and with no model selected nothing changes. After exporting new keys,
 restart the router (`aidevix --router restart`; `--router status` shows key drift). The router listens on loopback only, requires a random token (`router.token`, 0600) and rejects browser requests (Origin). Your own models:
 `~/.config/ai-cli/models.conf` (same ID: yours wins).
 
-A provider is "local" when its base URL host is `localhost`, `127.0.0.1` or `::1` (Ollama). Local providers get a long wait (`AIDEVIX_ROUTER_LOCAL_TIMEOUT`, default 300 s - local prefill is slow) and only a short (30 s) "soft" cooldown on timeouts; **a localhost proxy in front of cloud models gets these local rules too**.
+A provider is "local" when its base URL host is `localhost`, `127.0.0.1` or `::1` (Ollama). Local providers get a long wait (`AIDEVIX_ROUTER_LOCAL_TIMEOUT`, default 300 s - local prefill is slow) and only a short (30 s) "soft" cooldown on timeouts; a busy (slow) Ollama shows as `local` in the menu, not `off`; **a localhost proxy in front of cloud models gets these local rules too**.
 
 ## 🔐 Login / API keys
 

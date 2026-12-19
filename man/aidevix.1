@@ -58,8 +58,10 @@ Modelni menyusiz o'rnatadi (\fBoff\fR \(em agentlar o'z modeli bilan ishlaydi).
 .TP
 .BR \-\-router " start|stop|restart|status|logs"
 Lokal OpenAI-mos fallback router (\fIbin/aidevix-router.js\fR, Node.js >= 14,
-port \fBAIDEVIX_ROUTER_PORT\fR, standart 4141). 429/402/5xx/ulanish xatosida modelni
-sovitib (Retry-After hurmat qilinadi), keyingisiga o'tadi; sovish tugagach qaytadi.
+port \fBAIDEVIX_ROUTER_PORT\fR, standart 4141). 429/402/5xx/401/403/404, timeout yoki
+ulanish xatosida modelni sovitib (Retry-After hurmat qilinadi), keyingisiga o'tadi;
+sovish tugagach qaytadi. Hamma model soviyotganda faqat timeout bilan sovigan model bir
+marta qayta sinaladi.
 Model tanlangan bo'lsa Qwen Code va Aider ishga tushganda avtomatik yoqiladi.
 .TP
 .BR \-v ", " \-\-version
@@ -92,6 +94,13 @@ Interfeys tili: \fBuz\fR yoki \fBen\fR. Berilmasa saqlangan tanlovdan, so'ng
 .B AIDEVIX_ROUTER_PORT
 Model router porti (standart 4141). \fBAIDEVIX_MODELS_CONF\fR \(em boshqa
 \fImodels.conf\fR yo'li (faqat o'sha o'qiladi).
+.TP
+.B AIDEVIX_ROUTER_TIMEOUT
+Bulut modeli javobini kutish, soniya (standart 90; stream'da birinchi hodisa 30).
+.TP
+.B AIDEVIX_ROUTER_LOCAL_TIMEOUT
+Lokal provayder (\fBlocalhost\fR, \fB127.0.0.1\fR, \fB::1\fR \(em Ollama) uchun
+birinchi bayt va jim turish chegarasi, soniya (standart 300).
 .TP
 .B AIDEVIX_ICONS
 Ikonka uslubi: \fBnerd\fR, \fBunicode\fR, \fBascii\fR yoki \fBauto\fR.

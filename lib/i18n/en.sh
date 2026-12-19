@@ -485,3 +485,11 @@ MSG_EN["Router logi hali yo'q: %s"]="No router log yet: %s"
 MSG_EN["Noma'lum router buyrug'i: '%s' (start|stop|restart|status|logs)"]="Unknown router command: '%s' (start|stop|restart|status|logs)"
 MSG_EN["Router ishga tushmadi — agent o'z sozlamasi bilan ochiladi."]="Router did not start — the agent opens with its own settings."
 MSG_EN["Model: %s (router orqali, 127.0.0.1:%s)"]="Model: %s (via router, 127.0.0.1:%s)"
+
+# --- install.sh: shell sozlash va yakuniy xabar -----------------------------
+MSG_EN["Aniqlangan shell konfiguratsiyasi: %s"]="Detected shell configuration: %s"
+MSG_EN["PATH va completion yozuvlari qo'shildi: %s"]="PATH and completion entries added: %s"
+MSG_EN["TAYYOR! Aidevix CLI o'rnatildi"]="DONE! Aidevix CLI is installed"
+MSG_EN["ENG TEZ — shu oynaning o'zida ishlating:"]="FASTEST — run this in the same window:"
+MSG_EN["YOKI — yangi terminal oynasini oching va yozing:"]="OR — open a new terminal window and type:"
+MSG_EN["YOKI — Git Bash oynasini YOPIB, qaytadan oching va yozing:"]="OR — CLOSE the Git Bash window, reopen it and type:"

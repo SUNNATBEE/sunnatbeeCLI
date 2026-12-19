@@ -4,7 +4,9 @@
 #
 # Nima qiladi:
 #   1. Kerakli vositalarni (fzf) tekshiradi.
-#   2. Foydalanuvchi shell konfiguratsiyasini (.bashrc / .zshrc) ZAXIRALAYDI.
+#   2. Foydalanuvchi shell konfiguratsiyasini (platforma/shell'ga mos: macOS bash ->
+#      ~/.bash_profile, Linux bash -> ~/.bashrc, zsh -> ~/.zshrc, fish ->
+#      ~/.config/fish/conf.d/aidevix.fish, boshqa -> ~/.profile) ZAXIRALAYDI.
 #   3. `aidevix` buyrug'ini ~/.local/bin'ga symlink qilib joylaydi.
 #   4. ~/.local/bin'ni PATH'ga qo'shadi (kerak bo'lsa).
 #   5. Agentlar konfiguratsiyasini ~/.config/ai-cli'ga ko'chiradi.
@@ -30,6 +32,8 @@ else
   log_error()   { printf '[x] %s\n' "$*" >&2; }
   log_success() { printf '[✓] %s\n' "$*" >&2; }
   die() { local c="$1"; shift; log_error "$*"; exit "$c"; }
+  # shellcheck disable=SC2059  # $f — ataylab format-satr
+  t() { local f="$1"; shift; if (( $# )); then printf "$f" "$@"; else printf '%s' "$f"; fi; }
 fi
 
 on_install_error() {
@@ -53,6 +57,7 @@ trap 'on_install_error "$LINENO"' ERR
 readonly BIN_SRC="$INSTALL_DIR/bin/ai-selector.sh"
 readonly CONFIG_SRC="$INSTALL_DIR/config/agents.conf"
 readonly COMPLETION_SRC="$INSTALL_DIR/completions/aidevix.bash"
+readonly FISH_COMPLETION_SRC="$INSTALL_DIR/completions/aidevix.fish"
 readonly USER_CONFIG_DIR="$HOME/.config/ai-cli"
 readonly USER_CONFIG="$USER_CONFIG_DIR/agents.conf"
 readonly BIN_DIR="$HOME/.local/bin"
@@ -109,7 +114,7 @@ download_to() {
   local norevoke=()
   case "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*) norevoke=(--ssl-no-revoke) ;; esac
   if command -v curl >/dev/null 2>&1; then
-    curl "${norevoke[@]}" -fsSL "$url" -o "$out"
+    curl ${norevoke[@]+"${norevoke[@]}"} -fsSL "$url" -o "$out"
   elif command -v wget >/dev/null 2>&1; then
     wget -qO "$out" "$url"
   else
@@ -220,11 +225,57 @@ check_prerequisites() {
   ensure_fzf
 }
 
+# detect_os — "darwin" | "linux" | "windows" | "other". AIDEVIX_FORCE_OS bilan
+# majburlanadi (testlar uchun).
+detect_os() {
+  local s="${AIDEVIX_FORCE_OS:-}"
+  [[ -n "$s" ]] || s="$(uname -s 2>/dev/null || echo unknown)"
+  case "$s" in
+    darwin|Darwin*)                  printf 'darwin\n' ;;
+    linux|Linux*)                    printf 'linux\n' ;;
+    windows|MINGW*|MSYS*|CYGWIN*)    printf 'windows\n' ;;
+    *)                               printf 'other\n' ;;
+  esac
+}
+
+# detect_shell_kind — foydalanuvchi login shell'i: "zsh" | "bash" | "fish" | "other".
+detect_shell_kind() {
+  local n; n="$(basename "${SHELL:-/bin/bash}")"
+  case "$n" in
+    zsh)  printf 'zsh\n' ;;
+    bash) printf 'bash\n' ;;
+    fish) printf 'fish\n' ;;
+    *)    printf 'other\n' ;;
+  esac
+}
+
+# fish_snippet_path — fish uchun conf.d fayli (har sessiyada avtomatik o'qiladi).
+fish_snippet_path() { printf '%s\n' "${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/aidevix.fish"; }
+
+# detect_shell_rc — PATH bloki yoziladigan fayl. Platforma + shell bo'yicha:
+#   zsh              -> ${ZDOTDIR:-~}/.zshrc
+#   bash (macOS)     -> ~/.bash_profile (Terminal.app bash'ni LOGIN shell sifatida
+#                       ochadi va faqat shuni o'qiydi, ~/.bashrc'ni EMAS). Fayl yo'q
+#                       bo'lsa-yu ~/.bash_login yoki ~/.profile bor bo'lsa — bash
+#                       aynan shuni o'qiydi, shuning uchun .bash_profile yaratib
+#                       ularni "soyalab" qo'ymaymiz.
+#   bash (Linux/Win) -> ~/.bashrc
+#   fish             -> ~/.config/fish/conf.d/aidevix.fish
+#   boshqa           -> ~/.profile
 detect_shell_rc() {
-  local shell_name; shell_name="$(basename "${SHELL:-/bin/bash}")"
-  case "$shell_name" in
-    zsh)  printf '%s\n' "$HOME/.zshrc" ;;
-    bash) printf '%s\n' "$HOME/.bashrc" ;;
+  local kind os; kind="$(detect_shell_kind)"; os="$(detect_os)"
+  case "$kind" in
+    zsh)  printf '%s\n' "${ZDOTDIR:-$HOME}/.zshrc" ;;
+    fish) fish_snippet_path ;;
+    bash)
+      if [[ "$os" == "darwin" ]]; then
+        if   [[ -e "$HOME/.bash_profile" ]]; then printf '%s\n' "$HOME/.bash_profile"
+        elif [[ -e "$HOME/.bash_login" ]];   then printf '%s\n' "$HOME/.bash_login"
+        elif [[ -e "$HOME/.profile" ]];      then printf '%s\n' "$HOME/.profile"
+        else printf '%s\n' "$HOME/.bash_profile"; fi
+      else
+        printf '%s\n' "$HOME/.bashrc"
+      fi ;;
     *)    printf '%s\n' "$HOME/.profile" ;;
   esac
 }
@@ -247,13 +298,28 @@ backup_file() {
 install_command() {
   chmod +x "$BIN_SRC"
   mkdir -p "$BIN_DIR"
+  # Wrapper bash 3.2 da ham ishlaydi (POSIX-uslub). macOS'da tizim bash'i 3.2 —
+  # Homebrew/MacPorts/Nix bash (>= 4) bor bo'lsa, shunga o'tamiz (tezroq);
+  # yo'q bo'lsa 3.2 bilan davom etamiz (lib/compat.sh).
   cat >"$CMD_LINK" <<EOF
 #!/usr/bin/env bash
 # Aidevix CLI — avtomatik yaratilgan wrapper. Qo'lda tahrirlamang.
-exec bash "$BIN_SRC" "\$@"
+AIDEVIX_SH="$BIN_SRC"
+if [ "\${BASH_VERSINFO:-0}" -lt 4 ] && [ -z "\${AIDEVIX_NO_REEXEC:-}" ]; then
+  for b in /opt/homebrew/bin/bash /usr/local/bin/bash /opt/local/bin/bash \\
+           /run/current-system/sw/bin/bash "\$HOME/.nix-profile/bin/bash"; do
+    if [ -x "\$b" ] && "\$b" -c '[ "\${BASH_VERSINFO:-0}" -ge 4 ]' >/dev/null 2>&1; then
+      exec "\$b" "\$AIDEVIX_SH" "\$@"
+    fi
+  done
+fi
+exec bash "\$AIDEVIX_SH" "\$@"
 EOF
   chmod +x "$CMD_LINK"
   log_success "'$CMD_NAME' buyrug'i o'rnatildi: $CMD_LINK -> $BIN_SRC"
+
+  # macOS/Linux'da cmd/ps1 wrapper kerak emas.
+  [[ "$(detect_os)" == "windows" ]] || return 0
 
   # Windows (cmd.exe / PowerShell) uchun wrapper'lar — `aidevix` to'g'ridan-to'g'ri
   # shu qobiqlardan ham ishlasin. Git Bash'ni PATH'dan yoki odatiy o'rnatish
@@ -327,6 +393,7 @@ install_user_config() {
 # --- 5) rc'ga PATH bloki (idempotent) -------------------------------------
 install_shell_block() {
   local rc="$1"
+  mkdir -p "$(dirname "$rc")"
   touch "$rc"
   if grep -qF "$MARK_BEGIN" "$rc" 2>/dev/null; then
     log_info "Mavjud ai-cli bloki yangilanmoqda: $rc"
@@ -334,8 +401,23 @@ install_shell_block() {
     sed "/${MARK_BEGIN//\//\\/}/,/${MARK_END//\//\\/}/d" "$rc" >"$tmp"
     mv -- "$tmp" "$rc"
   fi
+  # macOS + bash: Terminal LOGIN shell sifatida ochiladi va ~/.bash_profile'ni
+  # o'qiydi, ~/.bashrc'ni EMAS — shuning uchun mavjud ~/.bashrc'ni shu yerdan
+  # yuklaymiz. Faqat fayl .bashrc'ga allaqachon havola qilmasa (ikkilanmasin).
+  local src_bashrc=0
+  case "$(basename "$rc")" in
+    .bash_profile|.bash_login|.profile)
+      if [[ "$(detect_shell_kind)" == "bash" && "$(detect_os)" == "darwin" \
+            && -r "$HOME/.bashrc" ]] && ! grep -q '\.bashrc' "$rc" 2>/dev/null; then
+        src_bashrc=1
+      fi ;;
+  esac
   {
     printf '\n%s\n' "$MARK_BEGIN"
+    if (( src_bashrc )); then
+      # shellcheck disable=SC2016  # $HOME rc faylda kengayadi, bu yerda emas
+      printf '%s\n' '[ -r "$HOME/.bashrc" ] && . "$HOME/.bashrc"'
+    fi
     printf '%s\n' 'export PATH="$HOME/.local/bin:$PATH"'
     # npm global bin papkasini PATH'ga qo'shamiz — yangi terminalda ham
     # npm orqali o'rnatilgan AI CLI'lar topilishi uchun.
@@ -359,7 +441,51 @@ install_shell_block() {
     printf '[ -r "%s" ] && . "%s"\n' "$COMPLETION_SRC" "$COMPLETION_SRC"
     printf '%s\n' "$MARK_END"
   } >>"$rc"
-  log_success "PATH va completion yozuvlari qo'shildi: $rc"
+  log_success "$(t "PATH va completion yozuvlari qo'shildi: %s" "$rc")"
+}
+
+# --- 5b) fish: conf.d/aidevix.fish (fish ~/.profile'ni O'QIMAYDI) ----------
+# Fayl BUTUNLAY bizniki — har safar qayta yoziladi (idempotent); mavjud bo'lsa
+# avval zaxira olinadi. fish sintaksisi POSIX emas, shuning uchun alohida snippet.
+# shellcheck disable=SC2016  # fish kodi ataylab bir tirnoqda — $HOME fish'da kengayadi
+install_fish_snippet() {
+  local f="$1"
+  mkdir -p "$(dirname "$f")"
+  backup_file "$f"
+  {
+    printf '%s\n' "$MARK_BEGIN"
+    printf '%s\n' 'if test -d "$HOME/.local/bin"; and not contains -- "$HOME/.local/bin" $PATH'
+    printf '%s\n' '    set -gx PATH "$HOME/.local/bin" $PATH'
+    printf '%s\n' 'end'
+    printf 'test -r "%s"; and source "%s"\n' "$FISH_COMPLETION_SRC" "$FISH_COMPLETION_SRC"
+    printf '%s\n' "$MARK_END"
+  } >"$f"
+  log_success "$(t "PATH va completion yozuvlari qo'shildi: %s" "$f")"
+}
+
+# print_next_steps <rc> — yakuniy "endi nima qilish kerak" xabari (platformaga qarab).
+print_next_steps() {
+  local rc="$1" os; os="$(detect_os)"
+  local line; line="$(declare -f hr >/dev/null 2>&1 && hr 60 || printf '%.0s━' {1..60})"
+  printf '\n\n' >&2
+  printf '  %s%s%s\n' "${C_G1:-}" "$line" "${C_RESET:-}" >&2
+  printf '  %s%s✅  %s%s  🎉\n' "${C_BOLD:-}" "${C_GREEN:-}" "$(t "TAYYOR! Aidevix CLI o'rnatildi")" "${C_RESET:-}" >&2
+  printf '  %s%s%s\n\n' "${C_G4:-}" "$line" "${C_RESET:-}" >&2
+
+  printf '  %s%s▶  %s%s\n' "${C_BOLD:-}" "${C_TITLE:-}" "$(t "ENG TEZ — shu oynaning o'zida ishlating:")" "${C_RESET:-}" >&2
+  printf '\n' >&2
+  printf '        %s%ssource %s%s\n'  "${C_BOLD:-}" "${C_CYAN:-}" "$rc" "${C_RESET:-}" >&2
+  printf '        %s%saidevix%s\n'    "${C_BOLD:-}" "${C_CYAN:-}" "${C_RESET:-}" >&2
+  printf '\n' >&2
+  if [[ "$os" == "windows" ]]; then
+    printf '  %s%s▶  %s%s\n' "${C_BOLD:-}" "${C_TITLE:-}" "$(t "YOKI — Git Bash oynasini YOPIB, qaytadan oching va yozing:")" "${C_RESET:-}" >&2
+  else
+    printf '  %s%s▶  %s%s\n' "${C_BOLD:-}" "${C_TITLE:-}" "$(t "YOKI — yangi terminal oynasini oching va yozing:")" "${C_RESET:-}" >&2
+  fi
+  printf '\n' >&2
+  printf '        %s%saidevix%s\n'    "${C_BOLD:-}" "${C_CYAN:-}" "${C_RESET:-}" >&2
+  printf '\n' >&2
+  printf '  %s%s%s\n\n' "${C_G1:-}" "$line" "${C_RESET:-}" >&2
 }
 
 main() {
@@ -371,33 +497,26 @@ main() {
 
   check_prerequisites
   local rc; rc="$(detect_shell_rc)"
-  log_info "Aniqlangan shell konfiguratsiyasi: $rc"
+  log_info "$(t "Aniqlangan shell konfiguratsiyasi: %s" "$rc")"
 
-  backup_file "$rc"
-  install_command
-  install_user_config
-  install_shell_block "$rc"
+  if [[ "$(detect_shell_kind)" == "fish" ]]; then
+    install_command
+    install_user_config
+    install_fish_snippet "$rc"
+  else
+    backup_file "$rc"
+    install_command
+    install_user_config
+    install_shell_block "$rc"
+  fi
 
-  # --- KATTA, ANIQ YAKUNIY XABAR --------------------------------------------
   # Foydalanuvchi `curl | bash` orqali o'rnatadi — o'sha SESSIYADA buyruq
   # avtomatik ko'rinmaydi (bola jarayon ota-shell PATH'ini o'zgartira olmaydi).
   # Shu sababli ikki yo'lni KATTA qilib, aniq ko'rsatamiz.
-  local line; line="$(declare -f hr >/dev/null 2>&1 && hr 60 || printf '%.0s━' {1..60})"
-  printf '\n\n' >&2
-  printf '  %s%s%s\n' "${C_G1:-}" "$line" "${C_RESET:-}" >&2
-  printf '  %s%s✅  TAYYOR! Aidevix CLI o'\''rnatildi%s  🎉\n' "${C_BOLD:-}" "${C_GREEN:-}" "${C_RESET:-}" >&2
-  printf '  %s%s%s\n\n' "${C_G4:-}" "$line" "${C_RESET:-}" >&2
-
-  printf '  %s%s▶  ENG TEZ — shu oynaning o'\''zida ishlating:%s\n' "${C_BOLD:-}" "${C_TITLE:-}" "${C_RESET:-}" >&2
-  printf '\n' >&2
-  printf '        %s%ssource %s%s\n'  "${C_BOLD:-}" "${C_CYAN:-}" "$rc" "${C_RESET:-}" >&2
-  printf '        %s%saidevix%s\n'    "${C_BOLD:-}" "${C_CYAN:-}" "${C_RESET:-}" >&2
-  printf '\n' >&2
-  printf '  %s%s▶  YOKI — Git Bash oynasini YOPIB, qaytadan oching va yozing:%s\n' "${C_BOLD:-}" "${C_TITLE:-}" "${C_RESET:-}" >&2
-  printf '\n' >&2
-  printf '        %s%saidevix%s\n'    "${C_BOLD:-}" "${C_CYAN:-}" "${C_RESET:-}" >&2
-  printf '\n' >&2
-  printf '  %s%s%s\n\n' "${C_G1:-}" "$line" "${C_RESET:-}" >&2
+  print_next_steps "$rc"
 }
 
-main "$@"
+# `source` qilinganda (testlar) main ishga tushmaydi.
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  main "$@"
+fi

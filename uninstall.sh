@@ -3,8 +3,8 @@
 # uninstall.sh — Aidevix CLI'ni olib tashlaydi.
 #
 # Nima qiladi:
-#   1. .bashrc/.zshrc/.profile'dagi ai-cli blokini (avval zaxira olib) olib tashlaydi.
-#   2. ~/.local/bin/aidevix symlink'ini o'chiradi.
+#   1. .bashrc/.bash_profile/.bash_login/.zshrc/.profile'dagi ai-cli blokini (avval zaxira olib) olib tashlaydi.
+#   2. ~/.local/bin/aidevix wrapper'ini va fish conf.d/aidevix.fish'ni o'chiradi.
 #   3. Foydalanuvchi konfiguratsiyasini o'chirishni TAKLIF qiladi (so'ramasdan o'chirmaydi).
 #
 # Exit kodlari: 0 — muvaffaqiyat, 1 — xato.
@@ -30,6 +30,7 @@ readonly USER_CONFIG_DIR="$HOME/.config/ai-cli"
 readonly BIN_DIR="$HOME/.local/bin"
 readonly CMD_LINK="$BIN_DIR/aidevix"
 readonly STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/ai-cli"
+readonly FISH_SNIPPET="${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/aidevix.fish"
 readonly MARK_BEGIN="# >>> ai-cli (boshlanish) >>>"
 readonly MARK_END="# <<< ai-cli (oxir) <<<"
 
@@ -53,9 +54,19 @@ remove_block_from() {
 main() {
   printf '\n%s🧹 Aidevix CLI — o\047chirish%s\n\n' "${C_BOLD:-}" "${C_RESET:-}"
 
+  # install.sh platforma/shell'ga qarab turli faylga yozadi — hammasini tozalaymiz.
   remove_block_from "$HOME/.bashrc"
-  remove_block_from "$HOME/.zshrc"
+  remove_block_from "$HOME/.bash_profile"
+  remove_block_from "$HOME/.bash_login"
+  remove_block_from "${ZDOTDIR:-$HOME}/.zshrc"
+  [[ "${ZDOTDIR:-$HOME}" == "$HOME" ]] || remove_block_from "$HOME/.zshrc"
   remove_block_from "$HOME/.profile"
+
+  # fish: conf.d/aidevix.fish butunlay bizniki — faylni o'chiramiz.
+  if [[ -e "$FISH_SNIPPET" ]]; then
+    rm -f -- "$FISH_SNIPPET"
+    log_success "Olib tashlandi: $FISH_SNIPPET"
+  fi
 
   local f
   for f in "$CMD_LINK" "$CMD_LINK.cmd" "$CMD_LINK.ps1"; do

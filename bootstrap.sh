@@ -81,4 +81,10 @@ fi
 # --- 3) O'rnatishni ishga tushirish ---------------------------------------
 [[ -r "$DEST/install.sh" ]] || die 1 "install.sh topilmadi: $DEST/install.sh"
 info "O'rnatish skripti ishga tushirilmoqda..."
-bash "$DEST/install.sh"
+# macOS'da `bash` odatda 3.2 (install.sh unda ham ishlaydi). Homebrew/MacPorts
+# bash (>= 4) bor bo'lsa — shuni afzal ko'ramiz.
+RUN_BASH=bash
+for b in /opt/homebrew/bin/bash /usr/local/bin/bash /opt/local/bin/bash; do
+  if [[ -x "$b" ]] && "$b" -c '(( BASH_VERSINFO[0] >= 4 ))' >/dev/null 2>&1; then RUN_BASH="$b"; break; fi
+done
+"$RUN_BASH" "$DEST/install.sh"

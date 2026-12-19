@@ -24,9 +24,8 @@ test:
 
 # Router (Node, bog'liqliksiz) testlari — node --test; node yo'q bo'lsa o'tkazib yuboriladi.
 test-router:
-	@command -v node >/dev/null 2>&1 \
-		&& node --test tests/router.test.js \
-		|| echo "! node topilmadi — router testlari o'tkazib yuborildi"
+	@if command -v node >/dev/null 2>&1; then node --test tests/router.test.js; \
+	else echo "! node topilmadi — router testlari o'tkazib yuborildi"; fi
 
 lint:
 	@command -v shellcheck >/dev/null 2>&1 \

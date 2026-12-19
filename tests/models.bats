@@ -49,9 +49,10 @@ setup() {
 
 @test "models.conf: tekshirilgan model identifikatorlari bor, Ollama eng oxirida" {
   for m in 'nvidia/nemotron-3-ultra-550b-a55b:free' 'z-ai/glm-5.3:free' 'qwen/qwen4-35b-a3b' \
-           'moonshotai/kimi-k3.1-pro' 'minimaxai/minimax-m3.1-flash' 'qwen3-coder' 'kimi-k2.7-code'; do
+           'moonshotai/kimi-k3.1-pro' 'minimaxai/minimax-m3.1-flash' 'qwen3-coder' 'nvidia/nemotron-3.5-super-vl:free' 'google/gemma-4-31b-it:free'; do
     grep -q "|$m|" "$MODELS_CONF" || { echo "yo'q: $m"; return 1; }
   done
+  ! grep -q 'kimi-k2.7-code' "$MODELS_CONF" || { echo "kimi-k2.7-code cloud-only: olib tashlanishi kerak"; return 1; }
   local last
   last="$(grep -vE '^[[:space:]]*(#|$)' "$MODELS_CONF" | sort -t'|' -k6,6n | tail -1 | cut -d'|' -f2)"
   [ "$last" = "ollama" ]
@@ -249,7 +250,27 @@ CONF
   [ "$OPENAI_API_BASE" = "http://127.0.0.1:4999/v1" ]
   [ "$OPENAI_API_KEY" = "aidevix-local" ]
   [ "$OPENAI_MODEL" = "auto" ]
-  [ "$cmd" = "qwen" ]
+  [ "$cmd" = "qwen --auth-type openai" ]
+}
+
+@test "apply_model_to_launch: qwen uchun OPENAI_WIRE_API/QWEN_OAUTH olib tashlanadi" {
+  load_selector
+  model_set auto
+  export OPENAI_WIRE_API=responses QWEN_OAUTH=1
+  local cmd="qwen"
+  apply_model_to_launch qwen cmd
+  [ -z "${OPENAI_WIRE_API:-}" ]
+  [ -z "${QWEN_OAUTH:-}" ]
+}
+
+@test "apply_model_to_launch: router tokeni OPENAI_API_KEY bo'ladi" {
+  load_selector
+  model_set auto
+  mkdir -p "$STATE"
+  printf 'tok-abc123' > "$STATE/router.token"
+  local cmd="qwen"
+  apply_model_to_launch qwen cmd
+  [ "$OPENAI_API_KEY" = "tok-abc123" ]
 }
 
 @test "apply_model_to_launch: aider -> --model openai/<model> qo'shiladi" {
@@ -257,7 +278,7 @@ CONF
   model_set glm-5
   local cmd="aider"
   apply_model_to_launch aider cmd
-  [ "$cmd" = "aider --model openai/glm-5" ]
+  [ "$cmd" = "aider --model openai/glm-5 --no-show-model-warnings" ]
 }
 
 @test "apply_model_to_launch: mos bo'lmagan agentga TEGILMAYDI" {
@@ -289,6 +310,86 @@ CONF
   [ "$status" -eq 0 ]
   run bash "$SELECTOR" --router status
   [ "$status" -eq 1 ]
+}
+
+@test "--router: eskirgan pidfile (PID qayta ishlatilgan) — stop begona jarayonni O'LDIRMAYDI" {
+  command -v node >/dev/null 2>&1 || skip "node yo'q"
+  unset AIDEVIX_ROUTER_NO_START
+  export AIDEVIX_ROUTER_PORT=$(( 20000 + RANDOM % 20000 ))
+  sleep 60 &
+  local victim=$!
+  mkdir -p "$STATE"
+  printf '%s %s' "$victim" "$AIDEVIX_ROUTER_PORT" > "$STATE/router.pid"
+  run bash "$SELECTOR" --router stop
+  [ "$status" -eq 0 ]
+  kill -0 "$victim"
+  [ ! -e "$STATE/router.pid" ]
+  printf '%s %s' "$victim" "$AIDEVIX_ROUTER_PORT" > "$STATE/router.pid"
+  run bash "$SELECTOR" --router status
+  [ "$status" -eq 1 ]
+  kill "$victim" 2>/dev/null || true
+}
+
+@test "--router start: port band bo'lsa tez va aniq xato bilan to'xtaydi" {
+  command -v node >/dev/null 2>&1 || skip "node yo'q"
+  unset AIDEVIX_ROUTER_NO_START
+  export AIDEVIX_ROUTER_PORT=$(( 20000 + RANDOM % 20000 ))
+  node -e 'require("http").createServer(()=>{}).listen(+process.argv[1],"127.0.0.1")' "$AIDEVIX_ROUTER_PORT" &
+  local blocker=$!
+  sleep 0.5
+  local t0=$SECONDS
+  run bash "$SELECTOR" --router start
+  kill "$blocker" 2>/dev/null || true
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"failed to start"* ]]
+  [ $(( SECONDS - t0 )) -le 4 ]
+}
+
+@test "--router: restart ishlaydi, status kalit farqini aytadi" {
+  command -v node >/dev/null 2>&1 || skip "node yo'q"
+  unset AIDEVIX_ROUTER_NO_START
+  export AIDEVIX_ROUTER_PORT=$(( 20000 + RANDOM % 20000 ))
+  run bash "$SELECTOR" --router start
+  [ "$status" -eq 0 ]
+  NVIDIA_API_KEY=late run bash "$SELECTOR" --router status
+  [[ "$output" == *"NVIDIA_API_KEY"* && "$output" == *"--router restart"* ]]
+  NVIDIA_API_KEY=late run bash "$SELECTOR" --router restart
+  [ "$status" -eq 0 ]
+  NVIDIA_API_KEY=late run bash "$SELECTOR" --router status
+  [[ "$output" != *"NOT in the running router"* ]]
+  run bash "$SELECTOR" --router stop
+  [ ! -e "$STATE/router.token" ]
+}
+
+@test "models.conf: CRLF satr oxirlari (Windows) to'g'ri o'qiladi" {
+  printf 'crlf-model|ollama|crlf:1b|CRLF Model|8k|1|desc\r\n' > "$BATS_TEST_TMPDIR/crlf.conf"
+  printf '#@provider ollama|http://localhost:11434/v1||https://ollama.com\r\n' >> "$BATS_TEST_TMPDIR/crlf.conf"
+  AIDEVIX_MODELS_CONF="$BATS_TEST_TMPDIR/crlf.conf" run bash "$SELECTOR" --models --list
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"crlf-model"* && "$output" == *"CRLF Model"* ]]
+  AIDEVIX_MODELS_CONF="$BATS_TEST_TMPDIR/crlf.conf" run bash "$SELECTOR" --model crlf-model
+  [ "$status" -eq 0 ]
+  [ "$(cat "$STATE/model")" = "crlf-model" ]
+}
+
+@test "menyu: Auto qatori ikkita alohida export qatori beradi (yaroqli shell)" {
+  AIDEVIX_UI_DUMP=1 run bash "$SELECTOR" --models
+  [[ "$output" == *"export OPENROUTER_API_KEY=..."* ]]
+  [[ "$output" == *"export NVIDIA_API_KEY=..."* ]]
+  [[ "$output" != *" | NVIDIA"* ]]
+}
+
+@test "menyu va jadval: (lokal) inglizchaga o'giriladi" {
+  AIDEVIX_UI_DUMP=1 run bash "$SELECTOR" --models
+  [[ "$output" == *"(local)"* && "$output" != *"(lokal)"* ]]
+  run bash "$SELECTOR" --models --list
+  [[ "$output" == *"(local)"* && "$output" != *"(lokal)"* ]]
+}
+
+@test "--models --list (uz): KONTEKST sarlavhasi ustundan oshmaydi" {
+  AIDEVIX_LANG=uz run bash "$SELECTOR" --models --list
+  local hdr; hdr="$(sed -n 1p <<<"$output")"
+  [[ "$hdr" =~ KONTEKST\ +HOLAT ]]
 }
 
 @test "--router: noma'lum buyruq -> exit 2" {

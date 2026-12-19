@@ -27,6 +27,7 @@ const https = require('https');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const crypto = require('crypto');
 const { URL } = require('url');
 
 const VERSION = '1.0.0';
@@ -97,6 +98,7 @@ function parseResetSeconds(value, nowMs) {
     const n = parseFloat(s);
     if (n > 1e12) return Math.max(0, (n - nowMs) / 1000); // epoch ms
     if (n > 1e9) return Math.max(0, n - nowMs / 1000);    // epoch s
+    if (n > MAX_HONOURED_S) return n / 1000;               // more than 6h as seconds is absurd: milliseconds
     return n;                                              // delta seconds
   }
   const re = /(\d+(?:\.\d+)?)(ms|h|m|s)/g;
@@ -112,20 +114,68 @@ function parseResetSeconds(value, nowMs) {
   return null;
 }
 
-/** Seconds to cool down according to response headers, or null. */
+/**
+ * Seconds to cool down according to response headers, or null.
+ * Retry-After wins when > 0 (a 0 never shadows a real reset). Among several
+ * x-ratelimit-reset-* headers prefer those whose matching x-ratelimit-remaining-*
+ * is 0 (the binding limit), otherwise take the largest.
+ */
 function cooldownFromHeaders(headers, nowMs) {
   const ra = parseResetSeconds(headers['retry-after'], nowMs);
-  if (ra !== null) return ra;
+  if (ra !== null && ra > 0) return ra;
+  const all = []; const zero = [];
   for (const k of Object.keys(headers)) {
-    if (k.startsWith('x-ratelimit-reset')) {
-      const v = parseResetSeconds(headers[k], nowMs);
-      if (v !== null && v > 0) return v;
-    }
+    if (!k.startsWith('x-ratelimit-reset')) continue;
+    const v = parseResetSeconds(headers[k], nowMs);
+    if (v === null || !(v > 0)) continue;
+    all.push(v);
+    const rem = headers['x-ratelimit-remaining' + k.slice('x-ratelimit-reset'.length)];
+    if (rem !== undefined && Number(rem) === 0) zero.push(v);
   }
-  return null;
+  const pool = zero.length ? zero : all;
+  return pool.length ? Math.max.apply(null, pool) : null;
 }
 
-const QUOTA_RE = /rate.?limit|quota|too many requests|exceeded|credit|billing|insufficient|limit reached|capacity|overloaded/i;
+// A 400 is a client error (context_length_exceeded, invalid_request...) and is passed
+// straight back. Only an explicit rate-limit / quota CODE on a 400 triggers fallback.
+const LIMIT_CODE_RE = /rate.?limit|quota|insufficient_quota|too_many_requests|resource_exhausted/i;
+
+/** Pull a short, safe error code (never the upstream message text) out of an error body. */
+function errorCode(text) {
+  try {
+    const j = JSON.parse(text);
+    const e = j && j.error;
+    const raw = e && typeof e === 'object' ? (e.code !== undefined && e.code !== null ? e.code : e.type) : e;
+    return String(raw === undefined || raw === null ? '' : raw).replace(/[^\w.:-]/g, '').slice(0, 40);
+  } catch (_) { return ''; }
+}
+
+/** Inspect the head of an SSE body: 'wait' | 'ok' | { error: <code> }. */
+function inspectStreamHead(buf, final) {
+  const text = buf.toString('utf8');
+  const lines = text.split('\n');
+  if (!final) lines.pop(); // last piece may be incomplete
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line || line.startsWith(':') || /^(event|id|retry):/.test(line)) continue;
+    if (line.startsWith('data:')) {
+      const payload = line.slice(5).trim();
+      if (payload === '[DONE]') return 'ok';
+      try {
+        const o = JSON.parse(payload);
+        if (o && typeof o === 'object' && o.error) return { error: errorCode(payload) || 'error' };
+      } catch (_) { /* not JSON: a normal chunk */ }
+      return 'ok';
+    }
+    // Not SSE at all: maybe a plain JSON error body.
+    try {
+      const o = JSON.parse(text.trim());
+      if (o && typeof o === 'object' && o.error) return { error: errorCode(text.trim()) || 'error' };
+      return 'ok';
+    } catch (_) { if (!final) return 'wait'; return 'ok'; }
+  }
+  return 'wait';
+}
 
 // ------------------------------------------------------------------- router
 
@@ -137,8 +187,11 @@ function createRouter(opts) {
   const models = cat.models.slice().sort((a, b) => a.priority - b.priority);
   const stateDir = opts.stateDir || defaultStateDir(env);
   const now = opts.now || (() => Date.now());
-  const streamFirstByteMs = opts.firstByteMs || 30000;
-  const plainFirstByteMs = opts.plainFirstByteMs || 180000;
+  const token = opts.token || '';
+  const timeoutS = parseFloat(env.AIDEVIX_ROUTER_TIMEOUT) > 0 ? parseFloat(env.AIDEVIX_ROUTER_TIMEOUT) : 90;
+  const plainMs = opts.plainMs || Math.round(timeoutS * 1000);
+  const streamFirstMs = opts.firstByteMs || Math.min(30000, plainMs);
+  const idleMs = opts.idleMs || 120000;
   const statePath = path.join(stateDir, 'router-state.json');
   const logPath = path.join(stateDir, 'router.log');
   const startedAt = now();
@@ -164,18 +217,25 @@ function createRouter(opts) {
       const k = providers[p].keyVar && env[providers[p].keyVar];
       if (k && k.length >= 6) s = s.split(k).join('***');
     }
+    if (token) s = s.split(token).join('***');
     return s;
   }
 
-  // ---- persistence
+  // ---- persistence (sanitised on load: a corrupt file must not block or crash anything)
   try {
     const saved = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+    const t0 = now();
     for (const id of Object.keys(saved.models || {})) {
       if (!st[id]) continue;
       const v = saved.models[id];
-      st[id].until = Number(v.until) || 0;
-      st[id].failures = Number(v.failures) || 0;
-      st[id].lastError = String(v.lastError || '');
+      let until = Number(v.until);
+      if (!Number.isFinite(until) || until < 0) until = 0;
+      until = Math.min(until, t0 + MAX_HONOURED_S * 1000);
+      let fl = Number(v.failures);
+      if (!Number.isFinite(fl) || fl < 0) fl = 0;
+      st[id].until = until;
+      st[id].failures = Math.min(Math.floor(fl), 20);
+      st[id].lastError = String(v.lastError || '').slice(0, 200);
     }
   } catch (_) { /* first run */ }
 
@@ -208,8 +268,11 @@ function createRouter(opts) {
 
   function markFail(m, reason, headers) {
     const s = st[m.id];
-    s.failures += 1;
     s.failed += 1;
+    // A burst of concurrent failures must not compound: if the model is already
+    // cooling, the first failure set the cooldown - keep it.
+    if (s.until > now()) return;
+    s.failures += 1;
     let secs = BASE_COOLDOWN_S * Math.pow(2, Math.min(s.failures - 1, 10));
     secs = Math.min(secs, MAX_COOLDOWN_S);
     const hinted = headers ? cooldownFromHeaders(headers, now()) : null;
@@ -240,10 +303,13 @@ function createRouter(opts) {
 
   // ---- upstream attempt
   /**
-   * Resolves { kind:'ok', res, firstChunk } | { kind:'fail', reason, headers, status, body } |
-   * { kind:'pass', status, headers, body } (non-retryable error: return to client as is).
+   * Resolves one of
+   *   { kind:'ok', status, headers, buffered }            whole body in memory (non-stream)
+   *   { kind:'ok', status, headers, res, req, head }      stream committed after its first event
+   *   { kind:'fail', reason, headers }                    try the next model
+   *   { kind:'pass', status, headers, body }              client error, hand back untouched
    */
-  function attempt(m, body, wantStream, clientAbort) {
+  function attempt(m, body, wantStream, onReq) {
     return new Promise((resolve) => {
       const p = providers[m.provider];
       let u;
@@ -266,40 +332,72 @@ function createRouter(opts) {
         path: u.pathname + u.search, method: 'POST', headers,
       }, (res) => {
         const status = res.statusCode || 0;
+        const ct = String(res.headers['content-type'] || '');
         if (status >= 200 && status < 300) {
-          // Wait for the first body byte before committing to this model.
-          const onData = (chunk) => {
-            res.removeListener('end', onEnd);
-            res.pause();
-            finish({ kind: 'ok', res, firstChunk: chunk, status });
+          if (!wantStream || /json/i.test(ct)) {
+            // Buffer the whole body: a 200 may still carry {"error":...} (OpenRouter does this).
+            const chunks = []; let size = 0;
+            res.on('data', (c) => { size += c.length; if (size <= MAX_BODY) chunks.push(c); });
+            res.on('end', () => {
+              const buf = Buffer.concat(chunks);
+              try {
+                const o = JSON.parse(buf.toString('utf8'));
+                if (o && typeof o === 'object' && !Array.isArray(o) && o.error && !o.choices) {
+                  return finish({ kind: 'fail', headers: res.headers, reason: 'upstream error ' + (errorCode(buf.toString('utf8')) || 'unknown') });
+                }
+              } catch (_) { /* not JSON: pass through */ }
+              finish({ kind: 'ok', status, headers: res.headers, buffered: buf });
+            });
+            res.on('error', () => finish({ kind: 'fail', reason: 'upstream read error' }));
+            res.on('aborted', () => finish({ kind: 'fail', reason: 'upstream aborted' }));
+            return;
+          }
+          // Stream: hold the bytes until the first real event proves this model works.
+          let pending = Buffer.alloc(0);
+          const verdict = (final) => {
+            const v = inspectStreamHead(pending, final);
+            if (v === 'wait' && pending.length > 1024 * 1024) return 'ok';
+            return v;
           };
-          const onEnd = () => { finish({ kind: 'ok', res, firstChunk: null, status }); };
-          res.once('data', onData);
+          const onData = (c) => {
+            pending = Buffer.concat([pending, c]);
+            const v = verdict(false);
+            if (v === 'wait') return;
+            res.removeListener('data', onData);
+            res.removeListener('end', onEnd);
+            if (v === 'ok') { res.pause(); return finish({ kind: 'ok', status, headers: res.headers, res, req, head: pending }); }
+            res.destroy();
+            finish({ kind: 'fail', reason: 'upstream error ' + v.error, headers: res.headers });
+          };
+          const onEnd = () => {
+            const v = verdict(true);
+            if (v !== 'ok' && v !== 'wait') return finish({ kind: 'fail', reason: 'upstream error ' + v.error, headers: res.headers });
+            finish({ kind: 'ok', status, headers: res.headers, res, req, head: pending, ended: true });
+          };
+          res.on('data', onData);
           res.once('end', onEnd);
-          res.once('error', () => finish({ kind: 'fail', reason: 'upstream stream error', headers: res.headers }));
+          res.once('error', () => finish({ kind: 'fail', reason: 'upstream stream error' }));
           return;
         }
         const chunks = []; let size = 0;
         res.on('data', (c) => { if (size < 65536) { chunks.push(c); size += c.length; } });
         res.on('end', () => {
-          const text = Buffer.concat(chunks).toString('utf8');
-          const retry = status === 429 || status === 402 || status === 401 || status === 404 || status >= 500 ||
-            (status >= 400 && QUOTA_RE.test(text));
-          if (retry) {
-            let msg = text;
-            try { const j = JSON.parse(text); msg = (j.error && (j.error.message || j.error)) || j.message || text; } catch (_) { /* raw */ }
-            return finish({ kind: 'fail', status, headers: res.headers, reason: 'HTTP ' + status + ': ' + String(typeof msg === 'string' ? msg : JSON.stringify(msg)).replace(/\s+/g, ' ').slice(0, 120) });
-          }
-          finish({ kind: 'pass', status, headers: res.headers, body: Buffer.concat(chunks) });
+          const raw = Buffer.concat(chunks);
+          const text = raw.toString('utf8');
+          const code = errorCode(text);
+          let retry = status === 429 || status === 402 || status === 401 || status === 403 || status === 404 || status >= 500;
+          if (!retry && status === 400 && LIMIT_CODE_RE.test(code)) retry = true;
+          if (retry) return finish({ kind: 'fail', status, headers: res.headers, reason: 'HTTP ' + status + (code ? ' ' + code : '') });
+          finish({ kind: 'pass', status, headers: res.headers, body: raw });
         });
         res.on('error', () => finish({ kind: 'fail', reason: 'HTTP ' + status + ' read error', headers: res.headers }));
       });
-      req.on('error', (e) => finish({ kind: 'fail', reason: 'connection error: ' + (e.code || e.message) }));
+      req.on('error', (e) => finish({ kind: 'fail', reason: 'connection error: ' + (e.code || 'unknown') }));
       timer = setTimeout(() => {
         finish({ kind: 'fail', reason: 'timeout before first byte' });
         req.destroy();
-      }, wantStream ? streamFirstByteMs : plainFirstByteMs);
-      if (clientAbort) clientAbort(() => { if (!done) { done = true; clearTimeout(timer); req.destroy(); } });
+      }, wantStream ? streamFirstMs : plainMs);
+      if (onReq) onReq(() => { if (!done) { done = true; clearTimeout(timer); } req.destroy(); });
       req.end(payload);
     });
   }
@@ -324,13 +422,22 @@ function createRouter(opts) {
     });
   }
 
+  function outHeaders(h, extra) {
+    const out = {};
+    for (const k of Object.keys(h)) {
+      if (['connection', 'transfer-encoding', 'keep-alive', 'content-length'].includes(k)) continue;
+      out[k] = h[k];
+    }
+    return Object.assign(out, extra || {});
+  }
+
   async function chat(req, res) {
     let body;
     try { body = JSON.parse((await readBody(req)).toString('utf8') || '{}'); } catch (e) {
       return sendJson(res, 400, { error: { message: 'invalid JSON body', type: 'invalid_request_error' } });
     }
-    if (!body || typeof body !== 'object') {
-      return sendJson(res, 400, { error: { message: 'invalid request body', type: 'invalid_request_error' } });
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return sendJson(res, 400, { error: { message: 'request body must be a JSON object', type: 'invalid_request_error' } });
     }
     const wantStream = body.stream === true;
     const requested = body.model;
@@ -340,7 +447,7 @@ function createRouter(opts) {
     let abortFn = null;
     res.on('close', () => { if (!res.writableEnded) { aborted = true; if (abortFn) abortFn(); } });
 
-    for (const m of chain(requested)) {
+    for (const m of chainFor(requested)) {
       if (aborted) return;
       if (!hasProvider(m)) continue;
       if (needsKey(m) && !keyOf(m)) continue;
@@ -348,32 +455,33 @@ function createRouter(opts) {
       st[m.id].total += 1;
       const r = await attempt(m, body, wantStream, (fn) => { abortFn = fn; });
       abortFn = null;
-      if (aborted) { if (r.res) r.res.destroy(); return; }
+      if (aborted) { if (r.res) r.res.destroy(); if (r.req) r.req.destroy(); return; }
       if (r.kind === 'ok') {
         markOk(m);
-        const h = {};
-        for (const k of Object.keys(r.res.headers)) {
-          if (['connection', 'transfer-encoding', 'keep-alive', 'content-length'].includes(k)) continue;
-          h[k] = r.res.headers[k];
-        }
-        h['x-aidevix-model'] = m.id;
-        res.writeHead(r.status, h);
         log('model=' + (requested || 'auto') + ' served=' + m.id + ' status=' + r.status +
           (trail.length ? ' fallback=' + trail.join(',') : '') + ' stream=' + (wantStream ? 1 : 0) + ' ms=' + (now() - t0));
-        if (!r.firstChunk) { res.end(); return; }
-        res.write(r.firstChunk);
+        if (r.buffered) {
+          res.writeHead(r.status, outHeaders(r.headers, { 'content-length': r.buffered.length, 'x-aidevix-model': m.id }));
+          return res.end(r.buffered);
+        }
+        res.writeHead(r.status, outHeaders(r.headers, { 'x-aidevix-model': m.id }));
+        if (r.head && r.head.length) res.write(r.head);
+        if (r.ended) { res.end(); return; }
+        // Committed stream: tear everything down together, never leak the upstream socket.
+        const kill = () => { r.res.destroy(); r.req.destroy(); };
+        res.on('close', kill);
         r.res.on('error', () => res.destroy());
+        r.res.on('close', () => { if (!res.writableEnded) res.destroy(); });
+        r.res.setTimeout(idleMs, () => { log('served=' + m.id + ' idle timeout'); kill(); });
         r.res.pipe(res);
         r.res.resume();
         return;
       }
       if (r.kind === 'pass') {
-        // Non-retryable client error (e.g. 400): hand it back untouched.
-        st[m.id].failed += 1;
+        // Client error (e.g. 400 context_length_exceeded): hand it back, no cooldown.
         log('model=' + (requested || 'auto') + ' served=' + m.id + ' status=' + r.status + ' passthrough' +
           (trail.length ? ' fallback=' + trail.join(',') : ''));
-        const h = { 'content-type': r.headers['content-type'] || 'application/json', 'content-length': r.body.length, 'x-aidevix-model': m.id };
-        res.writeHead(r.status, h);
+        res.writeHead(r.status, { 'content-type': r.headers['content-type'] || 'application/json', 'content-length': r.body.length, 'x-aidevix-model': m.id });
         return res.end(r.body);
       }
       markFail(m, r.reason || 'failed', r.headers);
@@ -402,8 +510,6 @@ function createRouter(opts) {
     }, extra);
   }
 
-  function chain(requested) { return chainFor(requested); }
-
   function statusObject() {
     const t = now();
     const list = models.map((m) => {
@@ -420,18 +526,47 @@ function createRouter(opts) {
       };
     });
     const active = list.find((x) => x.state === 'ok');
+    const provs = Object.keys(providers).filter((n) => providers[n].keyVar)
+      .map((n) => ({ name: n, key_var: providers[n].keyVar, has_key: !!(env[providers[n].keyVar] || '').trim() }));
     return {
       version: VERSION, uptime_s: Math.floor((t - startedAt) / 1000),
       active: active ? active.id : null,
       last_served: lastServed, last_served_at: lastServedAt ? new Date(lastServedAt).toISOString() : null,
+      providers: provs,
       models: list,
     };
   }
 
+  function loopbackHost(h) {
+    const host = String(h || '').replace(/:\d+$/, '').replace(/^\[|\]$/g, '').toLowerCase();
+    return host === '127.0.0.1' || host === 'localhost' || host === '::1';
+  }
+
+  function authorised(req) {
+    if (!token) return true;
+    const m = /^Bearer (.+)$/.exec(String(req.headers.authorization || ''));
+    if (!m) return false;
+    const a = Buffer.from(m[1]); const b = Buffer.from(token);
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  }
+
   function handle(req, res) {
+    // DNS-rebinding / CSRF guard: only loopback Host names, and never a browser Origin.
+    if (!loopbackHost(req.headers.host) || req.headers.origin !== undefined) {
+      return sendJson(res, 403, { error: { message: 'forbidden', type: 'forbidden' } });
+    }
     const url = (req.url || '/').split('?')[0];
-    if (req.method === 'GET' && url === '/health') return sendJson(res, 200, { ok: true, version: VERSION });
+    if (req.method === 'GET' && url === '/health') {
+      const a = req.socket.server && req.socket.server.address && req.socket.server.address();
+      return sendJson(res, 200, { ok: true, service: 'aidevix-router', version: VERSION, pid: process.pid, port: a && a.port ? a.port : null });
+    }
+    if (!authorised(req)) return sendJson(res, 401, { error: { message: 'missing or invalid router token', type: 'unauthorized' } });
     if (req.method === 'GET' && url === '/status') return sendJson(res, 200, statusObject());
+    if (req.method === 'POST' && url === '/shutdown' && token) {
+      sendJson(res, 200, { ok: true });
+      if (opts.onShutdown) setTimeout(opts.onShutdown, 20);
+      return undefined;
+    }
     if (req.method === 'GET' && (url === '/v1/models' || url === '/models')) {
       const data = [{ id: 'auto', object: 'model', created: 0, owned_by: 'aidevix' }];
       for (const m of models) data.push({ id: m.id, object: 'model', created: 0, owned_by: m.provider, name: m.label, context: m.context });
@@ -460,25 +595,64 @@ function fmtSecs(s) {
   return s + 's';
 }
 
-function cmdStatus(port) {
-  http.get({ host: '127.0.0.1', port, path: '/status', timeout: 3000 }, (res) => {
+function readToken(stateDir) {
+  try { return fs.readFileSync(path.join(stateDir, 'router.token'), 'utf8').trim(); } catch (_) { return ''; }
+}
+
+/** Minimal loopback HTTP call for the CLI subcommands. */
+function call(port, method, urlPath, token, cb) {
+  const headers = {};
+  if (token) headers.authorization = 'Bearer ' + token;
+  const req = http.request({ host: '127.0.0.1', port, path: urlPath, method, headers, timeout: 3000 }, (res) => {
     let b = '';
     res.on('data', (c) => { b += c; });
-    res.on('end', () => {
-      let j;
-      try { j = JSON.parse(b); } catch (_) { console.error('router: bad /status response'); process.exit(1); }
-      console.log('aidevix router ' + j.version + '  127.0.0.1:' + port + '  up ' + fmtSecs(j.uptime_s));
-      console.log('active: ' + (j.active || '-') + '   last served: ' + (j.last_served || '-'));
+    res.on('end', () => cb(null, res.statusCode, b));
+  });
+  req.on('error', (e) => cb(e));
+  req.on('timeout', () => req.destroy(new Error('timeout')));
+  req.end();
+}
+
+function cmdStatus(port) {
+  const sd = defaultStateDir();
+  call(port, 'GET', '/status', readToken(sd), (err, code, b) => {
+    if (err) { console.error('router is not running on 127.0.0.1:' + port); process.exit(1); }
+    let j;
+    try { j = JSON.parse(b); } catch (_) { console.error('router: bad /status response (HTTP ' + code + ')'); process.exit(1); }
+    if (code !== 200) { console.error('router: HTTP ' + code + ' (token mismatch? try: aidevix --router restart)'); process.exit(1); }
+    console.log('aidevix router ' + j.version + '  127.0.0.1:' + port + '  up ' + fmtSecs(j.uptime_s));
+    console.log('active: ' + (j.active || '-') + '   last served: ' + (j.last_served || '-'));
+    console.log('');
+    const rows = [['ID', 'PROVIDER', 'STATE', 'LEFT', 'OK/TOTAL', 'LAST ERROR']];
+    for (const m of j.models) {
+      rows.push([m.id, m.provider, m.state === 'no_key' ? 'no key' : m.state, m.cooldown_remaining_s ? fmtSecs(m.cooldown_remaining_s) : '-',
+        m.requests.ok + '/' + m.requests.total, m.last_error ? m.last_error.slice(0, 50) : '']);
+    }
+    const w = rows[0].map((_, i) => Math.max(...rows.map((r) => String(r[i]).length)));
+    for (const r of rows) console.log(r.map((c, i) => String(c).padEnd(w[i])).join('  ').trimEnd());
+    // Keys are read from the environment when the router STARTS: flag any drift.
+    const drift = (j.providers || []).filter((p) => p.has_key !== !!(process.env[p.key_var] || '').trim());
+    if (drift.length) {
       console.log('');
-      const rows = [['ID', 'PROVIDER', 'STATE', 'LEFT', 'OK/TOTAL', 'LAST ERROR']];
-      for (const m of j.models) {
-        rows.push([m.id, m.provider, m.state === 'no_key' ? 'no key' : m.state, m.cooldown_remaining_s ? fmtSecs(m.cooldown_remaining_s) : '-',
-          m.requests.ok + '/' + m.requests.total, m.last_error ? m.last_error.slice(0, 50) : '']);
+      for (const p of drift) {
+        console.log('note: ' + p.key_var + ' is ' + (p.has_key ? 'set in the router but not in this shell' : 'set in this shell but NOT in the running router'));
       }
-      const w = rows[0].map((_, i) => Math.max(...rows.map((r) => String(r[i]).length)));
-      for (const r of rows) console.log(r.map((c, i) => String(c).padEnd(w[i])).join('  ').trimEnd());
-    });
-  }).on('error', () => { console.error('router is not running on 127.0.0.1:' + port); process.exit(1); });
+      console.log('run: aidevix --router restart');
+    }
+  });
+}
+
+function cmdPing(port) {
+  call(port, 'GET', '/health', '', (err, code, b) => {
+    if (err || code !== 200) process.exit(1);
+    process.stdout.write(b + '\n');
+  });
+}
+
+function cmdShutdown(port) {
+  call(port, 'POST', '/shutdown', readToken(defaultStateDir()), (err, code) => {
+    if (err || code !== 200) process.exit(1);
+  });
 }
 
 function main() {
@@ -486,27 +660,38 @@ function main() {
   const cmd = process.argv[2] || 'serve';
   if (cmd === '--version') { console.log(VERSION); return; }
   if (cmd === 'status') return cmdStatus(port);
-  if (cmd !== 'serve') { console.error('usage: aidevix-router.js [serve|status]'); process.exit(2); }
+  if (cmd === 'ping') return cmdPing(port);
+  if (cmd === 'shutdown') return cmdShutdown(port);
+  if (cmd !== 'serve') { console.error('usage: aidevix-router.js [serve|status|ping|shutdown]'); process.exit(2); }
 
-  const r = createRouter({});
   const stateDir = defaultStateDir();
   const pidFile = path.join(stateDir, 'router.pid');
+  const tokenFile = path.join(stateDir, 'router.token');
+  const token = crypto.randomBytes(24).toString('hex');
+  const cleanup = () => {
+    try { if (fs.readFileSync(pidFile, 'utf8').trim().split(/\s+/)[0] === String(process.pid)) fs.unlinkSync(pidFile); } catch (_) { /* ignore */ }
+    try { if (readToken(stateDir) === token) fs.unlinkSync(tokenFile); } catch (_) { /* ignore */ }
+  };
+  const bye = () => { cleanup(); process.exit(0); };
+  const r = createRouter({ token, onShutdown: bye });
   r.server.on('error', (e) => {
     console.error('router: cannot listen on 127.0.0.1:' + port + ' (' + e.code + ')');
     process.exit(1);
   });
+  // Token first (0600), then listen: a healthy /health implies a readable token.
+  try {
+    fs.mkdirSync(stateDir, { recursive: true });
+    fs.writeFileSync(tokenFile, token, { mode: 0o600 });
+    try { fs.chmodSync(tokenFile, 0o600); } catch (_) { /* windows */ }
+  } catch (e) { console.error('router: cannot write token: ' + e.message); process.exit(1); }
   r.server.listen(port, '127.0.0.1', () => {
-    try { fs.mkdirSync(stateDir, { recursive: true }); fs.writeFileSync(pidFile, String(process.pid)); } catch (_) { /* ignore */ }
+    try { fs.writeFileSync(pidFile, process.pid + ' ' + port); } catch (_) { /* ignore */ }
     console.log('aidevix router listening on http://127.0.0.1:' + port + '/v1');
   });
-  const bye = () => {
-    try { if (fs.readFileSync(pidFile, 'utf8').trim() === String(process.pid)) fs.unlinkSync(pidFile); } catch (_) { /* ignore */ }
-    process.exit(0);
-  };
   process.on('SIGINT', bye);
   process.on('SIGTERM', bye);
 }
 
-module.exports = { createRouter, parseConf, loadCatalogue, parseResetSeconds, cooldownFromHeaders, VERSION };
+module.exports = { createRouter, parseConf, loadCatalogue, parseResetSeconds, cooldownFromHeaders, inspectStreamHead, VERSION };
 
 if (require.main === module) main();

@@ -467,7 +467,7 @@ yoqiladi va `OPENAI_BASE_URL`/`OPENAI_API_BASE`/`OPENAI_API_KEY=aidevix-local`/
 `OPENAI_MODEL` shu agent uchun beriladi (sizning OPENAI_* qiymatlaringiz O'SHA
 ishga tushirish uchun almashtiriladi). Boshqa agentlarga tegilmaydi. Model
 tanlanmagan bo'lsa hech narsa o'zgarmaydi. Kalitlarni o'rnatgach routerni
-qayta ishga tushiring (`--router stop` → `start`). Foydalanuvchi modellari:
+qayta ishga tushiring (`aidevix --router restart`; `--router status` kalit farqini ko'rsatadi). Router faqat loopback'da, tasodifiy token (`router.token`, 0600) bilan ishlaydi; brauzer so'rovlari (Origin) rad etiladi. Foydalanuvchi modellari:
 `~/.config/ai-cli/models.conf` (bir xil ID bo'lsa sizniki ustun).
 
 ## 🔐 Login / API kalitlar

@@ -16,6 +16,7 @@ USER_MODELS_CONF="$HOME/.config/ai-cli/models.conf"
 MODEL_FILE="$STATE_DIR/model"
 ROUTER_JS="$PROJECT_ROOT/bin/aidevix-router.js"
 ROUTER_PID_FILE="$STATE_DIR/router.pid"
+ROUTER_TOKEN_FILE="$STATE_DIR/router.token"
 ROUTER_LOG_FILE="$STATE_DIR/router.log"
 ROUTER_ERR_FILE="$STATE_DIR/router.err"
 # Router orqali ishlay oladigan agentlar (binary nomi bo'yicha). FAQAT ishonchli
@@ -136,18 +137,25 @@ models_status_v() {
   printf -v "$__v" '%s' "$__s"
 }
 
-# models_status_text_v <var> <token> — tokenning ko'rinadigan (tarjima qilingan) matni.
+# models_status_text_v <var> <token> — tokenning ko'rinadigan (tarjima qilingan) matni
+# (fork'siz: t_v).
 models_status_text_v() {
-  local __v="$1" __r
+  local __v="$1"
   case "$2" in
-    ready)      __r="$(t 'tayyor')" ;;
-    needskey)   __r="$(t 'kalit kerak')" ;;
-    local)      __r="$(t 'lokal')" ;;
-    ollama_off) __r="$(t "ollama o'chiq")" ;;
-    not_pulled) __r="$(t 'yuklanmagan')" ;;
-    *)          __r="$2" ;;
+    ready)      t_v "$__v" 'tayyor' ;;
+    needskey)   t_v "$__v" 'kalit kerak' ;;
+    local)      t_v "$__v" 'lokal' ;;
+    ollama_off) t_v "$__v" "ollama o'chiq" ;;
+    not_pulled) t_v "$__v" 'yuklanmagan' ;;
+    *)          printf -v "$__v" '%s' "$2" ;;
   esac
-  printf -v "$__v" '%s' "$__r"
+}
+
+# models_label_v <var> <nom> — katalogdagi "(lokal)" belgisini joriy tilga o'giradi.
+models_label_v() {
+  local __v="$1" __l="$2" __loc __pat='(lokal)'
+  t_v __loc 'lokal'
+  printf -v "$__v" '%s' "${__l//"$__pat"/"($__loc)"}"
 }
 
 # models_usable_count_v <var> — hozir ishlay oladigan (ready/local) modellar soni.
@@ -186,16 +194,17 @@ models_list() {
   models_load
   local UI_FD=1 sel=""
   model_get_v sel
-  local w i st stt mark rowtxt
+  local w i st stt mark lab
   w="$(ui_width)"
-  printf '  %s%-2s %-20s %-26s %-11s %-7s %s%s\n' "$UI_MUTED" "" "ID" "$(t 'NOM')" "$(t 'PROVAYDER')" "$(t 'KONTEKST')" "$(t 'HOLAT')" "$UI_R"
+  printf '  %s%-2s %-20s %-26s %-11s %-9s %s%s\n' "$UI_MUTED" "" "ID" "$(t 'NOM')" "$(t 'PROVAYDER')" "$(t 'KONTEKST')" "$(t 'HOLAT')" "$UI_R"
   mark=" "; if [[ "$sel" == "auto" ]]; then mark="*"; fi
   models_usable_count_v i
-  printf '  %s  %-20s %-26s %-11s %-7s %s\n' "$mark" "auto" "$(t 'Avto (router)')" "router" "-" "$(t '%s ta tayyor' "$i")"
+  printf '  %s  %-20s %-26s %-11s %-9s %s\n' "$mark" "auto" "$(t 'Avto (router)')" "router" "-" "$(t '%s ta tayyor' "$i")"
   for i in "${!M_ID[@]}"; do
     models_status_v st "$i"; models_status_text_v stt "$st"
+    models_label_v lab "${M_LABEL[i]}"
     mark=" "; if [[ "$sel" == "${M_ID[i]}" ]]; then mark="*"; fi
-    printf '  %s  %-20s %-26s %-11s %-7s %s\n' "$mark" "${M_ID[i]}" "${M_LABEL[i]}" "${M_PROV[i]}" "${M_CTX[i]}" "$stt"
+    printf '  %s  %-20s %-26s %-11s %-9s %s\n' "$mark" "${M_ID[i]}" "$lab" "${M_PROV[i]}" "${M_CTX[i]}" "$stt"
   done
   printf '  %s\n' "$(ui_rule $(( w - 4 )))"
   # Kalit yetishmaydigan provayderlar — qayerdan olish.
@@ -209,14 +218,14 @@ models_list() {
   printf '  %s%s%s\n' "$UI_FAINT" "$(t "Tanlash: aidevix --models   ·   aidevix --model <ID|auto|off>")" "$UI_R"
 }
 
-# models_frame <kursor> <saqlangan> — menyu kadrini MODELS_OUT[] ga yig'adi (sof bash).
-# Qatorlar R_* massivlaridan; birinchi qator — "Avto (router)", oxirgisi — "O'chirish".
+# models_frame <kursor> <saqlangan> — menyu kadrini MODELS_OUT[] ga yig'adi.
+# SOF BASH, fork yo'q: barcha matnlar (holat, tafsilot, chiziq, footer) menyu
+# ochilganda BIR MARTA tayyorlangan (R_STT, R_D1, R_D2, M_RULE, M_FOOT).
 models_frame() {
-  local cur="$1" sel="$2" w lw i
-  w="$(ui_width)"
+  local cur="$1" sel="$2" w="$M_W" lw i
   MODELS_OUT=()
   MODELS_OUT+=("  ${UI_BRAND}${UI_B}${ICO[brand]} Aidevix${UI_R}  ${UI_MUTED}${M_L_TITLE}${UI_R}")
-  MODELS_OUT+=("  $(ui_rule $(( w - 4 )))")
+  MODELS_OUT+=("$M_RULE")
   MODELS_OUT+=("")
   # Tor terminalda provayder/kontekst ustunlari tushiriladi (qator o'ralmasin).
   local pw=12 cw=7
@@ -224,7 +233,7 @@ models_frame() {
   lw=$(( w - 2 - 2 - 2 - pw - cw - 14 - 4 ))
   if (( lw < 12 )); then lw=12; fi
   if (( lw > 34 )); then lw=34; fi
-  local ptr mk lab prov ctx stx ln stt colr
+  local ptr mk lab prov ctx stx ln colr
   for i in "${!R_ID[@]}"; do
     if (( i == cur )); then ptr="${UI_BRAND}${ICO[arrow]}${UI_R}"; else ptr=" "; fi
     mk=" "; if [[ "${R_ID[i]}" == "$sel" ]]; then mk="${UI_OK}${ICO[ok]}${UI_R}"; fi
@@ -236,77 +245,88 @@ models_frame() {
       ui_pad_v prov "${UI_MUTED}${R_PROV[i]}${UI_R} " "$pw"
       ui_pad_v ctx "${UI_MUTED}${R_CTX[i]}${UI_R}" "$cw"
     fi
-    models_status_text_v stt "${R_ST[i]}"
     case "${R_ST[i]}" in
       ready|local) colr="${UI_OK}${ICO[dot_on]}" ;;
       needskey|not_pulled) colr="${UI_WARN}${ICO[dot_off]}" ;;
       *) colr="${UI_FAINT}${ICO[dot_off]}" ;;
     esac
-    stx="${colr} ${stt}${UI_R}"
+    stx="${colr} ${R_STT[i]}${UI_R}"
     if (( pw > 0 )); then ln="  ${ptr} ${mk} ${lab} ${prov}${ctx} ${stx}"
     else                  ln="  ${ptr} ${mk} ${lab} ${stx}"; fi
     MODELS_OUT+=("$ln")
   done
-  MODELS_OUT+=("  $(ui_rule $(( w - 4 )))")
-  # Tanlangan qator tafsiloti — har qator eniga qisqartiriladi (tor terminalda o'ralmasin).
-  local dsc d1 d2 st="${R_ST[cur]}" hint cw2=$(( w - 6 ))
+  MODELS_OUT+=("$M_RULE")
+  # Tanlangan qator tafsiloti — har qator eniga qisqartiriladi.
+  local dsc d1 d2 hint cw2=$(( w - 6 ))
   ui_trunc_v dsc "${R_DESC[cur]}" "$cw2"
+  ui_trunc_v d1 "${R_D1[cur]}" "$cw2"
+  ui_trunc_v d2 "${R_D2[cur]}" "$cw2"
+  ui_trunc_v hint "$M_L_HINT" "$cw2"
   MODELS_OUT+=("  ${UI_MUTED}${dsc}${UI_R}")
-  d1=""; d2=""
-  case "$st" in
-    needskey)   d1="export ${R_KEY[cur]}=..."; d2="${R_SIGNUP[cur]}" ;;
-    ollama_off) d1="ollama serve"; d2="${R_SIGNUP[cur]}" ;;
-    not_pulled) d1="ollama pull ${R_MODEL[cur]}" ;;
-  esac
-  ui_trunc_v d1 "$d1" "$cw2"; ui_trunc_v d2 "$d2" "$cw2"
   MODELS_OUT+=("  ${UI_WARN}${d1}${UI_R}")
   MODELS_OUT+=("  ${UI_INFO}${d2}${UI_R}")
-  ui_trunc_v hint "$M_L_HINT" "$cw2"
   MODELS_OUT+=("  ${UI_FAINT}${hint}${UI_R}")
-  local foot; ui_footer_str_v foot "${ICO[updown]}=$(t 'harakat')" "${ICO[enter]}=$(t 'tanlash')" "esc=$(t 'chiqish')"
-  MODELS_OUT+=("$foot")
+  MODELS_OUT+=("$M_FOOT")
 }
 
 # models_menu — interaktiv model tanlagich (aidevix menyusi bilan bir xil dizayn).
-# ↑/↓ yoki j/k, ENTER — tanlash, q/ESC — bekor, raqam — to'g'ridan-to'g'ri qator.
-# AIDEVIX_UI_DUMP=1 — bitta kadr STDOUT'ga; TTY yo'q bo'lsa — raqamli menyu.
+# ↑/↓ yoki j/k, ENTER — tanlash, q/ESC — bekor. AIDEVIX_UI_DUMP=1 — bitta kadr
+# STDOUT'ga; TTY yo'q bo'lsa — raqamli menyu.
 models_menu() {
   AIDEVIX_PHASE="menu"
   models_load
   [[ ${#M_ID[@]} -gt 0 ]] || die 1 "$(t 'Model katalogi bo'\''sh: %s' "$REPO_MODELS_CONF")"
   local sel=""; model_get_v sel
-  M_L_TITLE="$(t "bepul kodlash modellari")"
-  M_L_HINT="$(t 'Model faqat Qwen Code va Aider uchun router orqali ulanadi.')"
+  # Statik matnlar BIR MARTA (klavish tsiklida fork yo'q).
+  M_W="$(ui_width)"
+  M_RULE="  $(ui_rule $(( M_W - 4 )))"
+  t_v M_L_TITLE "bepul kodlash modellari"
+  t_v M_L_HINT 'Model faqat Qwen Code va Aider uchun router orqali ulanadi.'
+  local _a _b _c _d
+  t_v _a 'harakat'; t_v _b 'tanlash'; t_v _c 'chiqish'
+  ui_footer_str_v M_FOOT "${ICO[updown]}=${_a}" "${ICO[enter]}=${_b}" "esc=${_c}"
 
   # Qatorlar: 0 = Auto, 1..N = katalog, N+1 = "o'chirish".
-  R_ID=("auto"); R_LABEL=("$(t 'Avto (router)')"); R_PROV=("router"); R_CTX=("-")
-  R_KEY=(""); R_SIGNUP=(""); R_MODEL=(""); R_ST=("ready"); R_DESC=("")
-  local i st usable
+  local i st usable lab kv seen=" " k1="" k2=""
+  R_ID=("auto"); R_LABEL=(""); R_PROV=("router"); R_CTX=("-"); R_STT=(""); R_D1=(""); R_D2=("")
+  R_SIGNUP=(""); R_MODEL=(""); R_ST=("ready"); R_DESC=("")
+  t_v 'R_LABEL[0]' 'Avto (router)'
   models_usable_count_v usable
   if (( usable > 0 )); then R_ST[0]="ready"; else R_ST[0]="needskey"; fi
-  R_DESC[0]="$(t "Tavsiya: limit tugasa keyingi bepul modelga avtomatik o'tadi (%s ta tayyor)" "$usable")"
-  # Auto uchun kerakli kalitlar (katalog tartibida, takrorsiz) — kalit yo'q bo'lsa ko'rsatiladi.
-  local __seen=" " __kv
-  R_KEY[0]=""
+  t_v 'R_DESC[0]' "Tavsiya: limit tugasa keyingi bepul modelga avtomatik o'tadi (%s ta tayyor)" "$usable"
+  # Auto: kerakli kalitlar (katalog tartibida, takrorsiz) — HAR BIRI alohida export qatori.
   for i in "${!M_ID[@]}"; do
-    __kv="${P_KEY[${M_PROV[i]}]:-}"
-    if [[ -n "$__kv" && "$__seen" != *" $__kv "* ]]; then
-      __seen+="$__kv "
-      if [[ -n "${R_KEY[0]}" ]]; then R_KEY[0]+=" | "; fi
-      R_KEY[0]+="$__kv"
+    kv="${P_KEY[${M_PROV[i]}]:-}"
+    if [[ -n "$kv" && "$seen" != *" $kv "* ]]; then
+      seen+="$kv "
+      if [[ -z "$k1" ]]; then k1="$kv"; elif [[ -z "$k2" ]]; then k2="$kv"; fi
     fi
   done
+  if [[ "${R_ST[0]}" == "needskey" ]]; then
+    if [[ -n "$k1" ]]; then R_D1[0]="export ${k1}=..."; fi
+    if [[ -n "$k2" ]]; then R_D2[0]="export ${k2}=..."; fi
+  fi
   for i in "${!M_ID[@]}"; do
     models_status_v st "$i"
-    R_ID+=("${M_ID[i]}"); R_LABEL+=("${M_LABEL[i]}"); R_PROV+=("${M_PROV[i]}"); R_CTX+=("${M_CTX[i]}")
-    R_KEY+=("${P_KEY[${M_PROV[i]}]:-}"); R_SIGNUP+=("${P_SIGNUP[${M_PROV[i]}]:-}")
+    models_label_v lab "${M_LABEL[i]}"
+    kv="${P_KEY[${M_PROV[i]}]:-}"
+    R_ID+=("${M_ID[i]}"); R_LABEL+=("$lab"); R_PROV+=("${M_PROV[i]}"); R_CTX+=("${M_CTX[i]}")
+    R_SIGNUP+=("${P_SIGNUP[${M_PROV[i]}]:-}")
     R_MODEL+=("${M_MODEL[i]}"); R_ST+=("$st"); R_DESC+=("${M_DESC[i]}")
+    k1=""; k2=""
+    case "$st" in
+      needskey)   k1="export ${kv}=..."; k2="${P_SIGNUP[${M_PROV[i]}]:-}" ;;
+      ollama_off) k1="ollama serve"; k2="${P_SIGNUP[${M_PROV[i]}]:-}" ;;
+      not_pulled) k1="ollama pull ${M_MODEL[i]}" ;;
+    esac
+    R_D1+=("$k1"); R_D2+=("$k2")
   done
-  R_ID+=("off"); R_LABEL+=("$(t "O'chirish (agent o'z modeli)")"); R_PROV+=("-"); R_CTX+=("-")
-  R_KEY+=(""); R_SIGNUP+=(""); R_MODEL+=(""); R_ST+=("ready")
-  R_DESC+=("$(t "Router ishlatilmaydi — agentlar avvalgidek o'z sozlamasi bilan ishlaydi.")")
+  R_ID+=("off"); R_PROV+=("-"); R_CTX+=("-"); R_SIGNUP+=(""); R_MODEL+=(""); R_ST+=("ready"); R_D1+=(""); R_D2+=("")
+  R_LABEL+=(""); t_v "R_LABEL[$(( ${#R_ID[@]} - 1 ))]" "O'chirish (agent o'z modeli)"
+  R_DESC+=(""); t_v "R_DESC[$(( ${#R_ID[@]} - 1 ))]" "Router ishlatilmaydi — agentlar avvalgidek o'z sozlamasi bilan ishlaydi."
+  for i in "${!R_ID[@]}"; do models_status_text_v "R_STT[$i]" "${R_ST[i]}"; done
 
-  local n=${#R_ID[@]} cur=0 k
+  local n=${#R_ID[@]} cur=0
   for i in "${!R_ID[@]}"; do
     if [[ "${R_ID[i]}" == "$sel" ]]; then cur=$i; fi
   done
@@ -331,12 +351,11 @@ models_menu() {
 
 # models_menu_numbers <n> — TTY yo'q (quvur/CI): raqamli menyu; tanlov MODELS_PICK'ga.
 models_menu_numbers() {
-  local n="$1" i stt ans="" w; MODELS_PICK=""
-  w="$(ui_width)"
+  local n="$1" i ans="" w; MODELS_PICK=""
+  w="$M_W"
   ui_header "${UI_MUTED}$(t 'model tanlang')${UI_R}"
   for (( i = 0; i < n; i++ )); do
-    models_status_text_v stt "${R_ST[i]}"
-    printf '  %s%3d%s  %-26s %-11s %s\n' "$UI_FAINT" $(( i + 1 )) "$UI_R" "${R_LABEL[i]}" "${R_PROV[i]}" "$stt" >&2
+    printf '  %s%3d%s  %-26s %-11s %s\n' "$UI_FAINT" $(( i + 1 )) "$UI_R" "${R_LABEL[i]}" "${R_PROV[i]}" "${R_STT[i]}" >&2
   done
   printf '  %s\n' "$(ui_rule $(( w - 4 )))" >&2
   printf '  %s ' "$(t 'Raqam kiriting (1-%s, ENTER=bekor)' "$n") ${ICO[arrow]}" >&2
@@ -349,11 +368,24 @@ models_menu_numbers() {
 }
 
 # models_menu_tty <n> <kursor> <saqlangan> — ↑/↓ menyu (alt-screen); tanlangan ID'ni
-# STDOUT'ga yozadi (bekor qilinsa bo'sh). Barcha chizish /dev/tty'ga. Klavish
-# tsiklida fork yo'q (faqat `read` builtin).
+# STDOUT'ga yozadi (bekor qilinsa bo'sh). Barcha chizish /dev/tty'ga.
+# Klavisha o'qish asosiy menyu bilan bir xil: BITTA bloklovchi dd — klavish bilan
+# kelgan barcha baytlar birga qaytadi (strelka bo'linmaydi), taymer kerak emas
+# (MSYS'da tcsetattr kutayotgan baytlarni o'chirardi). Yolg'iz ESC — keyingi
+# klavishagacha kutadi (ESC-ESC yoki q = bekor).
 models_menu_tty() {
-  local n="$1" cur="$2" sel="$3" key rest t0 t1 L frame
+  local n="$1" cur="$2" sel="$3" buf more L frame act saved=""
   trap - ERR
+  saved="$(stty -g 2>/dev/null </dev/tty || true)"
+  # Asosiy menyudagidek: bayt-bayt (-icanon), Enter = \r (-icrnl), bloklovchi o'qish.
+  # Qism-qobiqda ishlaydi — INT/TERM/EXIT'da terminal tiklanishi shart.
+  _models_restore() {
+    [[ -z "$saved" ]] || stty "$saved" 2>/dev/null </dev/tty || true
+    printf '\033[?2026l\033[?1049l\033[?25h' >/dev/tty 2>/dev/null || true
+  }
+  trap '_models_restore' EXIT
+  trap '_models_restore; exit 130' INT TERM
+  stty -echo -icanon -icrnl min 1 time 0 2>/dev/null </dev/tty || true
   printf '\033[?1049h\033[?25l' >/dev/tty
   while :; do
     models_frame "$cur" "$sel"
@@ -361,35 +393,31 @@ models_menu_tty() {
     for L in "${MODELS_OUT[@]}"; do frame+=$'\r\033[K'"$L"$'\n'; done
     frame+=$'\033[J\033[?2026l'
     printf '%s' "$frame" >/dev/tty
-    IFS= read -rsn1 key </dev/tty || key="q"
-    case "$key" in
-      $'\033')
-        t0="${EPOCHREALTIME:-0}"; t0="${t0/[.,]/}"
-        rest=""
-        IFS= read -rsn2 -t 1 rest </dev/tty || rest=""
-        t1="${EPOCHREALTIME:-0}"; t1="${t1/[.,]/}"
-        if [[ -z "$rest" ]]; then
-          # Bo'sh qaytdi: haqiqiy timeout (~1s) = yolg'iz ESC (bekor); darhol qaytgan
-          # bo'lsa taymer ishlamaydigan muhit (MSYS) — ESC'ni e'tiborsiz qoldiramiz.
-          if (( 10#$t1 - 10#$t0 > 500000 )) || [[ "$t0" == "0" ]]; then key="q"; else continue; fi
-        else
-          case "$rest" in
-            '[A'|'OA') cur=$(( (cur + n - 1) % n )); continue ;;
-            '[B'|'OB') cur=$(( (cur + 1) % n )); continue ;;
-            *) continue ;;
-          esac
-        fi
-        ;;
-    esac
-    case "$key" in
-      k) cur=$(( (cur + n - 1) % n )) ;;
-      j) cur=$(( (cur + 1) % n )) ;;
-      '') printf '\033[?1049l\033[?25h' >/dev/tty; printf '%s' "${R_ID[cur]}"; break ;;
-      q|Q) printf '\033[?1049l\033[?25h' >/dev/tty; break ;;
-      [1-9]) if (( key <= n )); then cur=$(( key - 1 )); fi ;;
+    buf="$(dd bs=64 count=1 2>/dev/null </dev/tty)"
+    act=""
+    if [[ -z "$buf" ]]; then act="cancel"
+    else
+      if [[ "$buf" == $'\033' ]]; then
+        more="$(dd bs=64 count=1 2>/dev/null </dev/tty)"
+        if [[ -z "$more" ]]; then buf=""; else buf+="$more"; fi
+      fi
+      case "$buf" in
+        '') act="cancel" ;;
+        $'\033[A'*|$'\033OA'*|k) act="up" ;;
+        $'\033[B'*|$'\033OB'*|j|$'\t') act="down" ;;
+        $'\r'*|$'\n'*) act="enter" ;;
+        q|Q|$'\033\033'*) act="cancel" ;;
+        *) act="" ;;
+      esac
+    fi
+    case "$act" in
+      up)     cur=$(( (cur + n - 1) % n )) ;;
+      down)   cur=$(( (cur + 1) % n )) ;;
+      enter)  _models_restore; printf '%s' "${R_ID[cur]}"; break ;;
+      cancel) _models_restore; break ;;
     esac
   done
-  trap 'crash "$BASH_COMMAND" "$LINENO"' ERR
+  trap - EXIT INT TERM
   return 0
 }
 
@@ -403,35 +431,61 @@ models_cmd() {
 }
 
 # --- Router boshqaruvi -----------------------------------------------------
-# router_port_v <var> — router porti (AIDEVIX_ROUTER_PORT, std 4141).
+# router_port_v <var> — SOZLANGAN router porti (AIDEVIX_ROUTER_PORT, std 4141).
 router_port_v() {
   local __v="$1" __p="${AIDEVIX_ROUTER_PORT:-4141}"
   [[ "$__p" =~ ^[0-9]+$ ]] || __p=4141
   printf -v "$__v" '%s' "$__p"
 }
 
-# router_pid_v <var> — ishlayotgan router PID'i (yo'q bo'lsa bo'sh; eskirgan pidfile o'chiriladi).
-router_pid_v() {
-  local __v="$1" __p=""
-  if [[ -r "$ROUTER_PID_FILE" ]]; then
-    IFS= read -r __p <"$ROUTER_PID_FILE" || true
-    __p="${__p//[$'\r\n ']/}"
-    if [[ ! "$__p" =~ ^[0-9]+$ ]] || ! kill -0 "$__p" 2>/dev/null; then
-      rm -f "$ROUTER_PID_FILE" 2>/dev/null || true
-      __p=""
-    fi
+# router_probe_v <var> <port> — shu portda AIDEVIX ROUTER javob beryaptimi? Javob
+# bersa uning PID'i (router o'zi aytadi — MSYS/Windows'da ham to'g'ri), aks holda bo'sh.
+# PID fayliga ISHONILMAYDI: PID qayta ishlatilgan bo'lishi mumkin.
+router_probe_v() {
+  local __v="$1" __port="$2" __b=""
+  if command -v curl >/dev/null 2>&1; then
+    __b="$(curl -fsS --noproxy '*' -m 1 "http://127.0.0.1:${__port}/health" 2>/dev/null || true)"
+  elif command -v node >/dev/null 2>&1; then
+    __b="$(AIDEVIX_ROUTER_PORT="$__port" node "$ROUTER_JS" ping 2>/dev/null || true)"
   fi
-  printf -v "$__v" '%s' "$__p"
+  if [[ "$__b" == *'"service":"aidevix-router"'* && "$__b" =~ \"pid\":([0-9]+) ]]; then
+    printf -v "$__v" '%s' "${BASH_REMATCH[1]}"
+  else
+    printf -v "$__v" '%s' ""
+  fi
+}
+
+# router_pid_v <var> — ishlayotgan routerning (tasdiqlangan) PID'i; bo'lmasa bo'sh.
+# Tasdiqlangan port ROUTER_PORT_ACTIVE'ga yoziladi. Eskirgan pidfile o'chiriladi.
+ROUTER_PORT_ACTIVE=""
+router_pid_v() {
+  local __v="$1" __fp="" __fport="" __cfg="" __pid=""
+  router_port_v __cfg
+  if [[ -r "$ROUTER_PID_FILE" ]]; then
+    IFS=' ' read -r __fp __fport <"$ROUTER_PID_FILE" || true
+    [[ "$__fport" =~ ^[0-9]+$ ]] || __fport=""
+  fi
+  ROUTER_PORT_ACTIVE=""
+  if [[ -n "$__fport" ]]; then
+    router_probe_v __pid "$__fport"
+    if [[ -n "$__pid" ]]; then ROUTER_PORT_ACTIVE="$__fport"; fi
+  fi
+  if [[ -z "$__pid" && "$__fport" != "$__cfg" ]]; then
+    router_probe_v __pid "$__cfg"
+    if [[ -n "$__pid" ]]; then ROUTER_PORT_ACTIVE="$__cfg"; fi
+  fi
+  if [[ -z "$__pid" && -e "$ROUTER_PID_FILE" ]]; then rm -f "$ROUTER_PID_FILE" 2>/dev/null || true; fi
+  printf -v "$__v" '%s' "$__pid"
 }
 
 # router_start — fon (daemon) rejimida ishga tushiradi; ishlayotgan bo'lsa — hech narsa
 # qilmaydi (idempotent). Node >=14 kerak. 0 = ishlayapti, 1 = ishga tushmadi.
 router_start() {
-  local pid port i
+  local pid port i child
   router_pid_v pid
   router_port_v port
   if [[ -n "$pid" ]]; then
-    log_info "$(t "Router allaqachon ishlayapti (PID %s, port %s)." "$pid" "$port")"
+    log_info "$(t "Router allaqachon ishlayapti (PID %s, port %s)." "$pid" "$ROUTER_PORT_ACTIVE")"
     return 0
   fi
   if ! command -v node >/dev/null 2>&1; then
@@ -443,44 +497,56 @@ router_start() {
   # Router o'z holat papkasini (AIDEVIX_STATE_DIR) shu yerdan biladi.
   AIDEVIX_STATE_DIR="$STATE_DIR" AIDEVIX_ROUTER_PORT="$port" \
     nohup node "$ROUTER_JS" serve >"$ROUTER_ERR_FILE" 2>&1 </dev/null &
+  child=$!
   disown 2>/dev/null || true
   for (( i = 0; i < 30; i++ )); do
     router_pid_v pid
     [[ -n "$pid" ]] && break
+    # Jarayon o'lgan bo'lsa (masalan EADDRINUSE) — bekorga kutmaymiz.
+    kill -0 "$child" 2>/dev/null || break
     sleep 0.2
   done
   if [[ -z "$pid" ]]; then
     log_error "$(t "Router ishga tushmadi (port %s band bo'lishi mumkin). Tafsilot: %s" "$port" "$ROUTER_ERR_FILE")"
     return 1
   fi
-  log_success "$(t "Router ishga tushdi: http://127.0.0.1:%s/v1 (PID %s)" "$port" "$pid")"
+  log_success "$(t "Router ishga tushdi: http://127.0.0.1:%s/v1 (PID %s)" "$ROUTER_PORT_ACTIVE" "$pid")"
   return 0
 }
 
-# router_stop — routerni to'xtatadi (ishlamasa — xabar beradi).
+# router_stop — routerni to'xtatadi: avval POST /shutdown (token bilan), bo'lmasa
+# FAQAT tasdiqlangan (/health bergan) PID'ga kill. Tasodifiy jarayonga tegmaydi.
 router_stop() {
-  local pid i
+  local pid i port
   router_pid_v pid
   if [[ -z "$pid" ]]; then log_info "$(t "Router ishlamayapti.")"; return 0; fi
-  kill "$pid" 2>/dev/null || true
+  port="$ROUTER_PORT_ACTIVE"
+  if command -v node >/dev/null 2>&1; then
+    AIDEVIX_ROUTER_PORT="$port" node "$ROUTER_JS" shutdown >/dev/null 2>&1 || true
+  fi
   for (( i = 0; i < 25; i++ )); do
-    kill -0 "$pid" 2>/dev/null || break
+    router_probe_v pid "$port"
+    [[ -n "$pid" ]] || break
     sleep 0.2
   done
-  rm -f "$ROUTER_PID_FILE" 2>/dev/null || true
-  log_success "$(t "Router to'xtatildi (PID %s)." "$pid")"
+  if [[ -n "$pid" ]]; then
+    kill "$pid" 2>/dev/null || true
+    sleep 0.3
+  fi
+  rm -f "$ROUTER_PID_FILE" "$ROUTER_TOKEN_FILE" 2>/dev/null || true
+  log_success "$(t "Router to'xtatildi (port %s)." "$port")"
 }
 
-# router_status — odam o'qiydigan jadval (faol model, sovuyotgan modellar va qolgan vaqt).
+# router_status — odam o'qiydigan jadval (faol model, sovuyotgan modellar, kalit farqi).
 router_status() {
-  local pid port
-  router_pid_v pid; router_port_v port
+  local pid
+  router_pid_v pid
   if [[ -z "$pid" ]]; then
     log_info "$(t "Router ishlamayapti. Ishga tushirish: aidevix --router start")"
     exit 1
   fi
   command -v node >/dev/null 2>&1 || die 1 "$(t "Node.js topilmadi.")"
-  AIDEVIX_ROUTER_PORT="$port" node "$ROUTER_JS" status
+  AIDEVIX_ROUTER_PORT="$ROUTER_PORT_ACTIVE" node "$ROUTER_JS" status
 }
 
 # router_logs [-f] — router logining oxirgi qatorlari (-f — kuzatish).
@@ -492,14 +558,15 @@ router_logs() {
   if [[ "${1:-}" == "-f" ]]; then tail -n 40 -f "$ROUTER_LOG_FILE"; else tail -n 40 "$ROUTER_LOG_FILE"; fi
 }
 
-# router_cmd <start|stop|status|logs> — `aidevix --router ...`.
+# router_cmd <start|stop|restart|status|logs> — `aidevix --router ...`.
 router_cmd() {
   case "${1:-status}" in
-    start)  router_start || exit 1 ;;
-    stop)   router_stop ;;
-    status) router_status ;;
-    logs)   router_logs "${2:-}" ;;
-    *)      die 2 "$(t "Noma'lum router buyrug'i: '%s' (start|stop|status|logs)" "$1")" ;;
+    start)   router_start || exit 1 ;;
+    stop)    router_stop ;;
+    restart) router_stop; router_start || exit 1 ;;
+    status)  router_status ;;
+    logs)    router_logs "${2:-}" ;;
+    *)       die 2 "$(t "Noma'lum router buyrug'i: '%s' (start|stop|restart|status|logs)" "$1")" ;;
   esac
 }
 
@@ -520,10 +587,14 @@ model_agent_compat() {
 
 # apply_model_to_launch <binary> <buyruq-o'zgaruvchisi> — foydalanuvchi model tanlagan
 # BO'LSA va agent mos bo'lsa: routerni ishga tushiradi, OPENAI_* muhitini beradi
-# (foydalanuvchining shu agentdagi OPENAI_* qiymatlarini USTIDAN YOZADI) va kerak
-# bo'lsa buyruqqa bayroq qo'shadi. Model tanlanmagan bo'lsa — HECH NARSA o'zgarmaydi.
+# (foydalanuvchining shu agentdagi OPENAI_* qiymatlarini USTIDAN YOZADI; kalit —
+# routerning tasodifiy tokeni) va buyruqqa bayroq qo'shadi:
+#   qwen  — `--auth-type openai` (aks holda Qwen OAuth tanlovi muhitdan USTUN turadi),
+#           OPENAI_WIRE_API/QWEN_OAUTH olib tashlanadi;
+#   aider — `--model openai/<model> --no-show-model-warnings`.
+# Model tanlanmagan bo'lsa — HECH NARSA o'zgarmaydi.
 apply_model_to_launch() {
-  local binary="$1" __cmdv="$2" __sel __port __cmd
+  local binary="$1" __cmdv="$2" __sel __port __cmd __tok=""
   model_get_v __sel
   [[ -n "$__sel" ]] || return 0
   model_agent_compat "$binary" || return 0
@@ -531,14 +602,23 @@ apply_model_to_launch() {
     log_warn "$(t "Router ishga tushmadi — agent o'z sozlamasi bilan ochiladi.")"
     return 0
   fi
+  router_pid_v __cmd                       # faol portni aniqlaydi (ROUTER_PORT_ACTIVE)
   router_port_v __port
+  if [[ -n "$ROUTER_PORT_ACTIVE" ]]; then __port="$ROUTER_PORT_ACTIVE"; fi
+  if [[ -r "$ROUTER_TOKEN_FILE" ]]; then IFS= read -r __tok <"$ROUTER_TOKEN_FILE" || true; fi
   export OPENAI_BASE_URL="http://127.0.0.1:${__port}/v1"
   export OPENAI_API_BASE="$OPENAI_BASE_URL"
-  export OPENAI_API_KEY="aidevix-local"
+  export OPENAI_API_KEY="${__tok:-aidevix-local}"
   export OPENAI_MODEL="$__sel"
-  if [[ "$binary" == "aider" ]]; then
-    __cmd="${!__cmdv}"
-    [[ " $__cmd " == *" --model "* ]] || printf -v "$__cmdv" '%s --model openai/%s' "$__cmd" "$__sel"
-  fi
+  __cmd="${!__cmdv}"
+  case "$binary" in
+    qwen)
+      unset OPENAI_WIRE_API QWEN_OAUTH
+      [[ " $__cmd " == *" --auth-type "* ]] || printf -v "$__cmdv" '%s --auth-type openai' "$__cmd" ;;
+    aider)
+      [[ " $__cmd " == *" --model "* ]] || __cmd+=" --model openai/${__sel}"
+      [[ " $__cmd " == *" --no-show-model-warnings "* ]] || __cmd+=" --no-show-model-warnings"
+      printf -v "$__cmdv" '%s' "$__cmd" ;;
+  esac
   log_info "$(t "Model: %s (router orqali, 127.0.0.1:%s)" "$__sel" "$__port")"
 }

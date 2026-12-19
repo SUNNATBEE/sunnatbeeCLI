@@ -25,7 +25,7 @@ _aidevix() {
     '(-i --icons)'{-i,--icons}'[ikonka uslubi: nerd/unicode/ascii/auto]'
     '(-m --models)'{-m,--models}'[bepul kodlash modellari menyusi (--list: jadval)]'
     '--model[modelni o'\''rnatish: ID, auto yoki off]'
-    '--router[lokal fallback router: start/stop/status/logs]'
+    '--router[lokal fallback router: start/stop/restart/status/logs]'
     '(-v --version)'{-v,--version}'[versiyani ko'\''rsatadi]'
     '(-h --help)'{-h,--help}'[yordam matnini ko'\''rsatadi]'
   )

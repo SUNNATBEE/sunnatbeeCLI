@@ -27,6 +27,7 @@ loyiha [Semantik versiyalash](https://semver.org/lang/uz/) (SemVer)ga amal qilad
   `aidevix --router start|stop|status|logs`.
 - Model tanlangan bo'lsa Qwen Code va Aider ishga tushganda router avtomatik yoqiladi
   va `OPENAI_*` muhiti beriladi (Aider'ga `--model openai/<model>`).
+- Router xavfsizligi: faqat loopback Host, Origin rad etiladi, tasodifiy Bearer token; 400 `context_length_exceeded` kabi mijoz xatolari cooldown QILMAYDI; 200+error tanasi fallback beradi; `--router restart`; PID emas, `/health` bo'yicha tekshiruv.
 - Testlar: `tests/models.bats`, `tests/router.test.js` (`npm run test:router`;
   CI va `make check`'da).
 

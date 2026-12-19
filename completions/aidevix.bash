@@ -16,7 +16,7 @@ _ai_complete() {
   # shellcheck disable=SC2207
   if [[ "$COMP_CWORD" -eq 2 ]]; then
     case "${COMP_WORDS[1]}" in
-      --router) COMPREPLY=( $(compgen -W "start stop status logs" -- "$cur") ) ;;
+      --router) COMPREPLY=( $(compgen -W "start stop restart status logs" -- "$cur") ) ;;
       --models|-m|models) COMPREPLY=( $(compgen -W "--list" -- "$cur") ) ;;
       --model)
         local mids

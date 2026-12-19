@@ -295,7 +295,7 @@ OPTIONS:
                   for a plain table. Also: `aidevix models`.
       --model ID|auto|off
                   Set the model non-interactively (off = agents use their own).
-      --router start|stop|status|logs
+      --router start|stop|restart|status|logs
                   Local OpenAI-compatible fallback router (needs Node.js >= 14,
                   port AIDEVIX_ROUTER_PORT, default 4141). Started automatically
                   when you launch Qwen Code / Aider with a model selected.
@@ -350,7 +350,7 @@ TANLOVLAR:
                   oddiy jadval. Shuningdek: `aidevix models`.
       --model ID|auto|off
                   Modelni menyusiz o'rnatish (off = agentlar o'z modeli bilan).
-      --router start|stop|status|logs
+      --router start|stop|restart|status|logs
                   Lokal OpenAI-mos fallback router (Node.js >= 14 kerak, port
                   AIDEVIX_ROUTER_PORT, std 4141). Model tanlangan bo'lsa Qwen Code /
                   Aider ishga tushganda avtomatik yoqiladi.

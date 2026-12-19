@@ -8,7 +8,7 @@ const http = require('http');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { createRouter, parseConf, parseResetSeconds } = require('../bin/aidevix-router.js');
+const { createRouter, parseConf, parseResetSeconds, cooldownFromHeaders } = require('../bin/aidevix-router.js');
 
 const SECRET = 'sk-test-SECRET-1234567890';
 
@@ -58,16 +58,17 @@ async function setup(handlers, envExtra, routerOpts) {
   const clock = { t: 1_000_000_000_000 };
   const env = Object.assign({ KEY_A: SECRET, KEY_B: 'sk-other-KEY-0987654321' }, envExtra || {});
   const r = createRouter(Object.assign({ catalogue: catalogueFor(up.port), env, stateDir, now: () => clock.t }, routerOpts || {}));
+  const tok = (routerOpts || {}).token;
   const rport = await listen(r.server);
-  const call = (body, p) => request(rport, p || '/v1/chat/completions', 'POST', body);
+  const call = (body, p) => request(rport, p || '/v1/chat/completions', 'POST', body, tok ? { authorization: 'Bearer ' + tok } : undefined);
   const close = async () => { r.server.close(); up.server.close(); r.server.closeAllConnections && r.server.closeAllConnections(); up.server.closeAllConnections && up.server.closeAllConnections(); };
   return { up, r, rport, stateDir, clock, call, close, env };
 }
 
-function request(port, p, method, body) {
+function request(port, p, method, body, extraHeaders) {
   return new Promise((resolve, reject) => {
     const data = body === undefined ? null : Buffer.from(JSON.stringify(body));
-    const req = http.request({ host: '127.0.0.1', port, path: p, method, headers: data ? { 'content-type': 'application/json', 'content-length': data.length } : {} }, (res) => {
+    const req = http.request({ host: '127.0.0.1', port, path: p, method, headers: Object.assign(data ? { 'content-type': 'application/json', 'content-length': data.length } : {}, extraHeaders || {}) }, (res) => {
       const chunks = [];
       res.on('data', (c) => chunks.push(c));
       res.on('end', () => {
@@ -356,10 +357,227 @@ test('parseResetSeconds handles durations, epochs and plain seconds', () => {
 
 test('real models.conf parses: unique ids, known providers, ordered by priority', () => {
   const cat = parseConf(fs.readFileSync(path.join(__dirname, '..', 'config', 'models.conf'), 'utf8'));
-  assert.ok(cat.models.length >= 10);
+  assert.ok(cat.models.length >= 11);
+  const raw = fs.readFileSync(path.join(__dirname, '..', 'config', 'models.conf'), 'utf8');
+  assert.ok(!raw.includes('kimi-k2.7-code'), 'cloud-only model must not be listed as local');
+  for (const keep of ['nvidia/nemotron-3.5-super-vl:free', 'google/gemma-4-31b-it:free']) assert.ok(raw.includes(keep), keep);
   const ids = cat.models.map((m) => m.id);
   assert.strictEqual(new Set(ids).size, ids.length);
   for (const m of cat.models) assert.ok(cat.providers[m.provider], m.id);
   assert.strictEqual(cat.models[0].model, 'nvidia/nemotron-3-ultra-550b-a55b:free');
   assert.strictEqual(cat.models[cat.models.length - 1].provider, 'ollama');
+});
+
+// ------------------------------------------------------------ review fixes
+
+test('400 context_length_exceeded is passed back: no cooldown, no 503, next request fine', async () => {
+  let n = 0;
+  const s = await setup({
+    a: (req, body, res) => {
+      n += 1;
+      res.writeHead(400, { 'content-type': 'application/json' });
+      res.end('{"error":{"code":"context_length_exceeded","message":"maximum context length exceeded, insufficient capacity"}}');
+    },
+    b: okJson('b'),
+    c: okJson('c'),
+  });
+  try {
+    const r1 = await s.call({ model: 'auto', messages: [] });
+    assert.strictEqual(r1.status, 400);
+    assert.strictEqual(r1.json.error.code, 'context_length_exceeded');
+    const st = (await request(s.rport, '/status', 'GET')).json;
+    assert.ok(st.models.every((m) => m.state === 'ok'));
+    const r2 = await s.call({ model: 'auto', messages: [] });
+    assert.strictEqual(r2.status, 400); // still model one, not a 503
+    assert.strictEqual(n, 2);
+    assert.strictEqual(s.up.hits.b, undefined);
+  } finally { await s.close(); }
+});
+
+test('400 with an explicit rate_limit code does fall back; 401/403/404 fall back', async () => {
+  const s = await setup({
+    a: (req, body, res) => { res.writeHead(400); res.end('{"error":{"code":"rate_limit_exceeded"}}'); },
+    b: (req, body, res) => { res.writeHead(404); res.end('{}'); },
+    c: okJson('c'),
+  });
+  try {
+    const r = await s.call({ model: 'auto', messages: [] });
+    assert.strictEqual(r.headers['x-aidevix-model'], 'm3');
+  } finally { await s.close(); }
+});
+
+test('concurrent failures on one model do not compound the cooldown', async () => {
+  const s = await setup({
+    a: (req, body, res) => { setTimeout(() => { res.writeHead(429); res.end('{}'); }, 40); },
+    b: okJson('b'),
+    c: okJson('c'),
+  });
+  try {
+    await Promise.all([1, 2, 3, 4, 5, 6].map(() => s.call({ model: 'auto', messages: [] })));
+    const st = (await request(s.rport, '/status', 'GET')).json;
+    assert.strictEqual(st.models[0].failures, 1);
+    assert.strictEqual(st.models[0].cooldown_remaining_s, 60);
+  } finally { await s.close(); }
+});
+
+test('200 with an error object (non-stream) falls back', async () => {
+  const s = await setup({
+    a: (req, body, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.write('   \n'); setTimeout(() => res.end('{"error":{"code":429,"message":"secret text"}}'), 20); },
+    b: okJson('b'),
+    c: okJson('c'),
+  });
+  try {
+    const r = await s.call({ model: 'auto', messages: [] });
+    assert.strictEqual(r.headers['x-aidevix-model'], 'm2');
+    const log = fs.readFileSync(path.join(s.stateDir, 'router.log'), 'utf8');
+    assert.ok(!log.includes('secret text'), 'upstream error text must not be logged');
+  } finally { await s.close(); }
+});
+
+test('stream: comments/keep-alives then an error event falls back; comments then data commits', async () => {
+  const s = await setup({
+    a: (req, body, res) => {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.write(': OPENROUTER PROCESSING\n\n');
+      setTimeout(() => { res.write('data: {"error":{"code":429,"message":"x"}}\n\n'); res.end(); }, 20);
+    },
+    b: (req, body, res) => {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.write('\n: OPENROUTER PROCESSING\n\n');
+      setTimeout(() => { res.write('data: {"n":9}\n\n'); res.end('data: [DONE]\n\n'); }, 20);
+    },
+    c: okJson('c'),
+  });
+  try {
+    const r = await s.call({ model: 'auto', stream: true, messages: [] });
+    assert.strictEqual(r.headers['x-aidevix-model'], 'm2');
+    assert.ok(r.text.includes('"n":9') && r.text.includes('[DONE]'));
+    assert.ok(r.text.includes('OPENROUTER PROCESSING'));
+  } finally { await s.close(); }
+});
+
+test('client disconnect after the first byte destroys the upstream connection', async () => {
+  let upstreamClosed = false;
+  const s = await setup({
+    a: (req, body, res) => {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.write('data: {"n":1}\n\n');
+      res.on('close', () => { upstreamClosed = true; });
+    },
+    b: okJson('b'),
+    c: okJson('c'),
+  });
+  try {
+    await new Promise((resolve) => {
+      const body = Buffer.from(JSON.stringify({ model: 'auto', stream: true, messages: [] }));
+      const req = http.request({ host: '127.0.0.1', port: s.rport, path: '/v1/chat/completions', method: 'POST', headers: { 'content-type': 'application/json', 'content-length': body.length } }, (res) => {
+        res.once('data', () => { req.destroy(); resolve(); });
+      });
+      req.on('error', () => {});
+      req.end(body);
+    });
+    for (let i = 0; i < 40 && !upstreamClosed; i++) await new Promise((r) => setTimeout(r, 25));
+    assert.ok(upstreamClosed, 'upstream socket leaked');
+  } finally { await s.close(); }
+});
+
+test('idle timeout after the first byte tears the stream down', async () => {
+  const s = await setup({
+    a: (req, body, res) => { res.writeHead(200, { 'content-type': 'text/event-stream' }); res.write('data: {"n":1}\n\n'); },
+    b: okJson('b'),
+    c: okJson('c'),
+  }, {}, { idleMs: 120 });
+  try {
+    const t0 = Date.now();
+    const text = await new Promise((resolve) => {
+      let t = '';
+      const body = Buffer.from(JSON.stringify({ model: 'auto', stream: true, messages: [] }));
+      const req = http.request({ host: '127.0.0.1', port: s.rport, path: '/v1/chat/completions', method: 'POST', headers: { 'content-type': 'application/json', 'content-length': body.length } }, (res) => {
+        res.on('data', (c) => { t += c; });
+        res.on('close', () => resolve(t));
+      });
+      req.on('error', () => resolve(t));
+      req.end(body);
+    });
+    assert.ok(text.includes('"n":1'));
+    assert.ok(Date.now() - t0 < 3000);
+  } finally { await s.close(); }
+});
+
+test('JSON array body -> 400', async () => {
+  const s = await setup({ a: okJson('a'), b: okJson('b'), c: okJson('c') });
+  try {
+    const r = await s.call([1, 2, 3]);
+    assert.strictEqual(r.status, 400);
+  } finally { await s.close(); }
+});
+
+test('non-loopback Host and any Origin are rejected', async () => {
+  const s = await setup({ a: okJson('a'), b: okJson('b'), c: okJson('c') });
+  try {
+    let r = await request(s.rport, '/health', 'GET', undefined, { host: 'evil.example.com' });
+    assert.strictEqual(r.status, 403);
+    r = await request(s.rport, '/health', 'GET', undefined, { origin: 'http://evil.example.com' });
+    assert.strictEqual(r.status, 403);
+    r = await request(s.rport, '/health', 'GET');
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(r.json.service, 'aidevix-router');
+    assert.strictEqual(r.json.pid, process.pid);
+  } finally { await s.close(); }
+});
+
+test('token: required as Bearer for /v1 and /status, /health stays open, /shutdown works', async () => {
+  let down = 0;
+  const s = await setup({ a: okJson('a'), b: okJson('b'), c: okJson('c') }, {}, { token: 'tok-123456', onShutdown: () => { down += 1; } });
+  try {
+    let r = await request(s.rport, '/v1/chat/completions', 'POST', { model: 'auto' });
+    assert.strictEqual(r.status, 401);
+    r = await request(s.rport, '/status', 'GET');
+    assert.strictEqual(r.status, 401);
+    r = await request(s.rport, '/status', 'GET', undefined, { authorization: 'Bearer tok-123456' });
+    assert.strictEqual(r.status, 200);
+    r = await s.call({ model: 'auto', messages: [] });
+    assert.strictEqual(r.status, 200);
+    r = await request(s.rport, '/shutdown', 'POST', undefined, { authorization: 'Bearer wrong' });
+    assert.strictEqual(r.status, 401);
+    r = await request(s.rport, '/shutdown', 'POST', undefined, { authorization: 'Bearer tok-123456' });
+    assert.strictEqual(r.status, 200);
+    await new Promise((x) => setTimeout(x, 80));
+    assert.strictEqual(down, 1);
+  } finally { await s.close(); }
+});
+
+test('corrupt state file (non-finite / huge until) cannot crash /status or block for days', async () => {
+  const s = await setup({ a: okJson('a'), b: okJson('b'), c: okJson('c') });
+  try {
+    const sd = fs.mkdtempSync(path.join(os.tmpdir(), 'aidevix-router-'));
+    fs.writeFileSync(path.join(sd, 'router-state.json'), JSON.stringify({ models: {
+      m1: { until: 'Infinity', failures: 3 }, m2: { until: 1e18, failures: 99999 }, m3: { until: null, failures: 'x' } } }).replace('"Infinity"', '1e999'));
+    const r2 = createRouter({ catalogue: catalogueFor(s.up.port), env: s.env, stateDir: sd, now: () => s.clock.t });
+    const st = r2.status();
+    assert.ok(st.models.every((m) => Number.isFinite(m.cooldown_remaining_s)));
+    assert.ok(st.models[1].cooldown_remaining_s <= 6 * 3600);
+    assert.ok(st.models[1].failures <= 20);
+    JSON.stringify(st); // must not throw
+  } finally { await s.close(); }
+});
+
+test('cooldownFromHeaders: Retry-After 0 does not shadow a real reset; binding limit wins', () => {
+  const now = 1_700_000_000_000;
+  assert.strictEqual(cooldownFromHeaders({ 'retry-after': '0', 'x-ratelimit-reset': '45' }, now), 45);
+  // tokens exhausted (remaining 0) -> its reset (50) wins over the larger-but-irrelevant one only if it is the zero one
+  assert.strictEqual(cooldownFromHeaders({
+    'x-ratelimit-reset-requests': '1s', 'x-ratelimit-remaining-requests': '5',
+    'x-ratelimit-reset-tokens': '50s', 'x-ratelimit-remaining-tokens': '0' }, now), 50);
+  // no remaining info -> the largest
+  assert.strictEqual(cooldownFromHeaders({ 'x-ratelimit-reset-requests': '1s', 'x-ratelimit-reset-tokens': '30s' }, now), 30);
+  assert.strictEqual(cooldownFromHeaders({ 'retry-after': '0' }, now), null);
+});
+
+test('parseResetSeconds: plain numbers above 6h-in-seconds are milliseconds', () => {
+  const now = 1_700_000_000_000;
+  assert.strictEqual(parseResetSeconds('60000', now), 60);
+  assert.strictEqual(parseResetSeconds('21600', now), 21600);
+  assert.strictEqual(parseResetSeconds('90000', now), 90);
+  assert.strictEqual(parseResetSeconds('120', now), 120);
 });

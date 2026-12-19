@@ -381,7 +381,7 @@ With a model selected, launching **Qwen Code** or **Aider** starts the router an
 `OPENAI_BASE_URL`/`OPENAI_API_BASE`/`OPENAI_API_KEY=aidevix-local`/`OPENAI_MODEL`
 for that launch only (your own OPENAI_* values are overridden for it). Other agents are
 left alone, and with no model selected nothing changes. After exporting new keys,
-restart the router (`--router stop` -> `start`). Your own models:
+restart the router (`aidevix --router restart`; `--router status` shows key drift). The router listens on loopback only, requires a random token (`router.token`, 0600) and rejects browser requests (Origin). Your own models:
 `~/.config/ai-cli/models.conf` (same ID: yours wins).
 
 ## 🔐 Login / API keys

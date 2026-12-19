@@ -10,6 +10,8 @@
 #
 # Eslatma: skriptning O'ZI ham bash 3.2 da ishlaydi (assotsiativ massivsiz).
 
+exec </dev/null   # interaktiv so'rovlar (til tanlash va h.k.) hech qachon kutib qolmasin
+
 REPO="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/.." >/dev/null 2>&1 && pwd)"
 B="${AIDEVIX_TEST_BASH:-/bin/bash}"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/aidevix-compat.XXXXXX")"
@@ -50,6 +52,11 @@ check "--lang uz"            ""                 "$B" "$SEL" --lang uz
 check "--icons ascii"        ""                 "$B" "$SEL" --icons ascii
 check "menyu kadri (DUMP)"   "Aidevix"          env AIDEVIX_UI_DUMP=1 "$B" "$SEL"
 check "models kadri (DUMP)"  "Aidevix"          env AIDEVIX_UI_DUMP=1 "$B" "$SEL" --models
+
+# 3.2 da `"${x//p/"r"}"` ichki qo'shtirnoqlarni LITERAL qoldiradi (models_label_v regressiyasi).
+out="$("$B" "$SEL" --models --list 2>&1)" || true
+if [[ "$out" != *'"(lokal)"'* && "$out" != *'"(local)"'* ]]; then ok "model yorliqlarida ortiqcha qo'shtirnoq yo'q"
+else bad "model yorliqlarida qo'shtirnoq" "$out"; fi
 
 # bo'sh ID/kalit holatlari "unbound variable" bermasin
 out="$(AIDEVIX_MODELS_CONF=/nonexistent "$B" "$SEL" --models --list 2>&1)" || true

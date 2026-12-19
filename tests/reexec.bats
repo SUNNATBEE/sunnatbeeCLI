@@ -70,6 +70,7 @@ modern_bash() {
   command -v node >/dev/null || skip "node yo'q"
   modern_bash >/dev/null || skip "bash >= 4 yo'q"
   [[ "$(uname -s)" != MINGW* && "$(uname -s)" != MSYS* ]] || skip "Windows"
+  unset AIDEVIX_NO_REEXEC   # 3.2 yo'lini sinovchi muhit uni o'rnatgan bo'lishi mumkin
   AIDEVIX_DEBUG=1 run node "$PROJECT_ROOT/bin/cli.js" --version
   [ "$status" -eq 0 ]
   local picked; picked="$(printf '%s\n' "$output" | sed -n 's/^\[debug\] bash   = //p')"

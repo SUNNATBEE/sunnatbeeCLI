@@ -176,7 +176,10 @@ models_status_text_v() {
 models_label_v() {
   local __v="$1" __l="$2" __loc __pat='(lokal)'
   t_v __loc 'lokal'
-  printf -v "$__v" '%s' "${__l//"$__pat"/"($__loc)"}"
+  # Almashtirish matni qo'shtirnoqsiz: bash 3.2 da `"${x//p/"r"}"` ichidagi ichki
+  # qo'shtirnoqlar natijaga LITERAL kirib qoladi.
+  __loc="($__loc)"
+  printf -v "$__v" '%s' "${__l//"$__pat"/$__loc}"
 }
 
 # models_usable_count_v <var> — hozir ishlay oladigan (ready/local) modellar soni.

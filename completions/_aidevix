@@ -23,6 +23,9 @@ _aidevix() {
     '(-s --stats)'{-s,--stats}'[global statistika (opt-in): on/off]'
     '(-L --lang)'{-L,--lang}'[interfeys tili: en/uz]'
     '(-i --icons)'{-i,--icons}'[ikonka uslubi: nerd/unicode/ascii/auto]'
+    '(-m --models)'{-m,--models}'[bepul kodlash modellari menyusi (--list: jadval)]'
+    '--model[modelni o'\''rnatish: ID, auto yoki off]'
+    '--router[lokal fallback router: start/stop/status/logs]'
     '(-v --version)'{-v,--version}'[versiyani ko'\''rsatadi]'
     '(-h --help)'{-h,--help}'[yordam matnini ko'\''rsatadi]'
   )

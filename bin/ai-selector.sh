@@ -289,6 +289,16 @@ OPTIONS:
   -i, --icons [nerd|unicode|ascii|auto]
                   Icon style. Detected automatically (Nerd Font -> unicode ->
                   ascii); use this to force a style or re-run detection.
+  -m, --models [--list]
+                  Free coding models: pick one in a soft menu (Auto = router that
+                  switches to the next free model when a limit is hit), or --list
+                  for a plain table. Also: `aidevix models`.
+      --model ID|auto|off
+                  Set the model non-interactively (off = agents use their own).
+      --router start|stop|status|logs
+                  Local OpenAI-compatible fallback router (needs Node.js >= 14,
+                  port AIDEVIX_ROUTER_PORT, default 4141). Started automatically
+                  when you launch Qwen Code / Aider with a model selected.
   -v, --version   Show the Aidevix CLI version
   -h, --help      Show this help text
 
@@ -334,6 +344,16 @@ TANLOVLAR:
   -i, --icons [nerd|unicode|ascii|auto]
                   Ikonka uslubi. Avtomatik aniqlanadi (Nerd Font -> unicode ->
                   ascii); bu bilan majburan tanlash yoki qayta aniqlash mumkin.
+  -m, --models [--list]
+                  Bepul kodlash modellari: yumshoq menyuda tanlash (Avto = limit
+                  tugasa keyingi bepul modelga o'tadigan router) yoki --list bilan
+                  oddiy jadval. Shuningdek: `aidevix models`.
+      --model ID|auto|off
+                  Modelni menyusiz o'rnatish (off = agentlar o'z modeli bilan).
+      --router start|stop|status|logs
+                  Lokal OpenAI-mos fallback router (Node.js >= 14 kerak, port
+                  AIDEVIX_ROUTER_PORT, std 4141). Model tanlangan bo'lsa Qwen Code /
+                  Aider ishga tushganda avtomatik yoqiladi.
   -v, --version   Aidevix CLI versiyasini ko'rsatadi
   -h, --help      Ushbu yordam matnini ko'rsatadi
 
@@ -616,6 +636,13 @@ STATS_LIB="$PROJECT_ROOT/lib/stats.sh"
 if [[ -r "$STATS_LIB" ]]; then
   # shellcheck source=../lib/stats.sh
   source "$STATS_LIB"
+fi
+
+# --- Bepul kodlash modellari + router (lib/models.sh) ---------------------
+MODELS_LIB="$PROJECT_ROOT/lib/models.sh"
+if [[ -r "$MODELS_LIB" ]]; then
+  # shellcheck source=../lib/models.sh
+  source "$MODELS_LIB"
 fi
 
 # --- Til tanlash (i18n) ---------------------------------------------------
@@ -1135,6 +1162,7 @@ DETAIL_SEC=-1
 declare -gA AUTH_ICO=() AUTH_LBL=()   # `-g` — qarang lib/i18n.sh dagi izoh
 DL_L_CMD="" DL_L_CAT="" DL_L_PROV="" DL_L_LOGIN="" DL_L_URL=""
 DL_L_INSTALL="" DL_BADGE_ON="" DL_BADGE_OFF="" DL_READY=""
+DL_L_MODEL="" DL_YES="" DL_NO=""
 detail_init() {
   [[ -z "$DL_READY" ]] || return 0
   local c
@@ -1148,6 +1176,9 @@ detail_init() {
   DL_L_LOGIN="$(t 'login')"
   DL_L_URL="$(t 'havola')"
   DL_L_INSTALL="$(t "o'rnatish")"
+  DL_L_MODEL="$(t 'model')"
+  DL_YES="$(t 'ha')"
+  DL_NO="$(t "yo'q")"
   DL_BADGE_ON="$(ui_badge ok "$(t "o'rnatilgan")")"
   DL_BADGE_OFF="${UI_FAINT}${ICO[dot_off]} $(t "o'rnatilmagan")${UI_R}"
   DL_READY=1
@@ -1190,6 +1221,17 @@ detail_lines() {
     ui_kv_v kv "$DL_L_URL" "${UI_INFO}${tmp}${UI_R}"; DETAIL+=("$kv")
   fi
 
+  # Model tanlangan bo'lsagina: agent aidevix modelidan foydalanadimi (aks holda qator yo'q).
+  if [[ -n "$AIDEVIX_SEL_MODEL" ]]; then
+    if model_agent_compat "$binary"; then
+      ui_trunc_v tmp "$DL_YES ($AIDEVIX_SEL_MODEL)" $(( iw - 11 ))
+      ui_kv_v kv "$DL_L_MODEL" "${UI_OK}${tmp}${UI_R}"
+    else
+      ui_kv_v kv "$DL_L_MODEL" "${UI_FAINT}${DL_NO}${UI_R}"
+    fi
+    DETAIL+=("$kv")
+  fi
+
   DETAIL+=("")
   if [[ -n "$install" ]]; then
     DETAIL_SEC=${#DETAIL[@]}                # sarlavha indeksi (tanasi — keyingi)
@@ -1218,6 +1260,7 @@ detail_clip() {
 preview_agent() {
   local name="$1" datafile="$2" width="${3:-52}"
   [[ -r "$datafile" ]] || return 0
+  model_get_v AIDEVIX_SEL_MODEL
   local n d b c ins cat st a u ac pr L
   while IFS=$'\037' read -r n d b c ins cat st a u ac pr; do
     [[ "$n" == "$name" ]] || continue
@@ -1535,7 +1578,8 @@ select_with_arrows() {
   # chiqadi (ilgari bu yerda literal unicode turardi va ascii pog'onasida
   # buzuq belgi bo'lib ko'rinardi).
   ui_footer_str_v S_FOOT "${ICO[updown]}=$(t 'harakat')" "${ICO[enter]}=$(t 'ishga tushirish')" \
-                         "a-z=$(t 'qidirish')" "esc=$(t 'chiqish')"
+                         "a-z=$(t 'qidirish')" "esc=$(t 'chiqish')" \
+                         "--models=$(t 'modellar')"
 
   # Status bar uchun statik maydonlar (tanlovga bog'liq emas).
   local _ins=0 _tot=0 _k
@@ -1648,7 +1692,9 @@ select_with_arrows() {
       f_prov="${UI_AI}${ICO[ai]} ${prov}${UI_R}"
       mv="${PROV_MV[$prov]:-}"
       [[ -n "$mv" ]] && model="${!mv:-}"
-      if [[ -n "$model" ]]; then f_model="${UI_TEXT}${model}${UI_R}"
+      if [[ -n "$AIDEVIX_SEL_MODEL" ]] && model_agent_compat "${r_bin[dj]}"; then
+        f_model="${UI_AI}${ICO[ai]} aidevix:${AIDEVIX_SEL_MODEL}${UI_R}"
+      elif [[ -n "$model" ]]; then f_model="${UI_TEXT}${model}${UI_R}"
       else                       f_model="${UI_FAINT}${S_DASH}${UI_R}"; fi
       kv="${PROV_KV[$prov]:-}"
       if [[ -n "$kv" ]]; then
@@ -1994,6 +2040,7 @@ run_menu() {
   # Aidevix nima/nima emasligini ilk safar tushuntiramiz (chalkashlikка qarshi).
   maybe_show_intro
 
+  model_get_v AIDEVIX_SEL_MODEL
   local config; config="$(resolve_config)"
   ui_spin_start "$(t 'Agentlar tekshirilmoqda…')"
   local rows; rows="$(build_rows "$config")"
@@ -2174,6 +2221,7 @@ launch_selected() {
   # bekor qilinmagan). Lokal — har doim; global — faqat opt-in yoqilgan bo'lsa.
   record_usage "$name"
   report_usage_global "$name" "launch"
+  apply_model_to_launch "$binary" command
   launch_agent "$name" "$binary" "$command"
 }
 
@@ -2972,7 +3020,7 @@ main() {
 
   # Avtomatik yangilanish — tez/meta buyruqlar uchun o'tkazib yuboramiz.
   case "${1:-}" in
-    -h|--help|-v|--version|-s|--stats|--lang|-L) : ;;
+    -h|--help|-v|--version|-s|--stats|--lang|-L|-m|--models|models|--model|--router) : ;;
     *)                                           auto_update "$@"; maybe_npm_update_hint "$@" ;;
   esac
 
@@ -2986,6 +3034,9 @@ main() {
     -s|--stats)    stats_cmd "${2:-}" ;;
     -L|--lang)     lang_cmd "${2:-}" ;;
     -i|--icons)    icons_cmd "${2:-}" ;;
+    -m|--models|models)  models_cmd "${2:-}" ;;
+    --model)       [[ -n "${2:-}" ]] || die 2 "$(t "Model nomi kerak: aidevix --model <ID|auto|off>")"; model_set "$2" ;;
+    --router)      router_cmd "${2:-status}" "${3:-}" ;;
     -f|--free)     run_menu free ;;
     -t|--top)      run_menu top ;;
     "")            run_menu ;;

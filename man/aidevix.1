@@ -47,6 +47,21 @@ bo'lsa \fBnerd\fR, aks holda \fBunicode\fR; UTF-8 bo'lmagan muhitda (masalan
 \fBLANG=C\fR) \fBascii\fR. Argumentsiz \(em joriy uslubni va namuna belgilarni
 ko'rsatadi; \fBauto\fR \(em keshni tashlab, qaytadan aniqlaydi.
 .TP
+.BR \-m ", " \-\-models " [\-\-list]"
+Bepul KODLASH modellari menyusi (\fIconfig/models.conf\fR). Birinchi qator \(em
+\fBAvto (router)\fR: limit tugasa so'rovlar keyingi bepul modelga o'zi o'tadi.
+\fB\-\-list\fR oddiy jadval chiqaradi. Tanlov \fI$STATE_DIR/model\fR faylida saqlanadi.
+Foydalanuvchi modellari: \fI~/.config/ai-cli/models.conf\fR.
+.TP
+.BI \-\-model " ID" |auto|off
+Modelni menyusiz o'rnatadi (\fBoff\fR \(em agentlar o'z modeli bilan ishlaydi).
+.TP
+.BR \-\-router " start|stop|status|logs"
+Lokal OpenAI-mos fallback router (\fIbin/aidevix-router.js\fR, Node.js >= 14,
+port \fBAIDEVIX_ROUTER_PORT\fR, standart 4141). 429/402/5xx/ulanish xatosida modelni
+sovitib (Retry-After hurmat qilinadi), keyingisiga o'tadi; sovish tugagach qaytadi.
+Model tanlangan bo'lsa Qwen Code va Aider ishga tushganda avtomatik yoqiladi.
+.TP
 .BR \-v ", " \-\-version
 Aidevix CLI versiyasini ko'rsatadi.
 .TP
@@ -73,6 +88,10 @@ Boshqa konfiguratsiya faylining yo'li.
 .B AIDEVIX_LANG
 Interfeys tili: \fBuz\fR yoki \fBen\fR. Berilmasa saqlangan tanlovdan, so'ng
 \fBLANG\fR/locale'dan aniqlanadi (yoki ilk ishga tushishda so'raladi).
+.TP
+.B AIDEVIX_ROUTER_PORT
+Model router porti (standart 4141). \fBAIDEVIX_MODELS_CONF\fR \(em boshqa
+\fImodels.conf\fR yo'li (faqat o'sha o'qiladi).
 .TP
 .B AIDEVIX_ICONS
 Ikonka uslubi: \fBnerd\fR, \fBunicode\fR, \fBascii\fR yoki \fBauto\fR.

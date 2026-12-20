@@ -538,6 +538,7 @@ detect_provider_v() {
     *cursor*)                     __r='cursor' ;;
     *aider*)                      __r='aider' ;;
     *charm*|*crush*)              __r='charm' ;;
+    *" rovo")                     __r='atlassian' ;;
     *copilot*)                    __r='github' ;;
     *github.com*)                 __r='github' ;;
     *)                            __r='local' ;;

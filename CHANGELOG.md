@@ -35,6 +35,7 @@ loyiha [Semantik versiyalash](https://semver.org/lang/uz/) (SemVer)ga amal qilad
 - macOS/Linux'da keraksiz `aidevix.cmd`/`aidevix.ps1` yozilmaydi (Windows'da avvalgidek).
 
 ### Qo'shildi
+- Menyuga **Atlassian Rovo CLI** qo'shildi. Uni qo'lda o'rnatgach, `aidevix rovo` orqali ishga tushiring.
 - Testlar: `tests/install_shell.bats`, `tests/reexec.bats`, bash 3.2 smoke-testi
   `tests/compat_bash32.sh` (`make test-compat` / `npm run test:compat`).
 - **Bepul KODLASH modellari katalogi** — `config/models.conf` (format

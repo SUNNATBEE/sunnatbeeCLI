@@ -263,7 +263,7 @@ do_install() {  # do_install <os> <shell>
   do_install darwin /bin/zsh
   [ -L "$HOME/.zshrc" ]
   grep -qF '# >>> ai-cli (boshlanish) >>>' "$HOME/dots/zshrc"
-  [ "$(stat -f %Lp "$HOME/dots/zshrc" 2>/dev/null || stat -c %a "$HOME/dots/zshrc")" = "644" ]
+  [ "$(stat -c %a "$HOME/dots/zshrc" 2>/dev/null || stat -f %Lp "$HOME/dots/zshrc")" = "644" ]
 }
 
 @test "uninstall: symlink va mode saqlanadi, begona qatorlar qoladi" {
@@ -276,7 +276,7 @@ do_install() {  # do_install <os> <shell>
   [ -L "$HOME/.zshrc" ]
   ! grep -qF '# >>> ai-cli' "$HOME/dots/zshrc"
   grep -q 'Z=1' "$HOME/dots/zshrc"
-  [ "$(stat -f %Lp "$HOME/dots/zshrc" 2>/dev/null || stat -c %a "$HOME/dots/zshrc")" = "644" ]
+  [ "$(stat -c %a "$HOME/dots/zshrc" 2>/dev/null || stat -f %Lp "$HOME/dots/zshrc")" = "644" ]
 }
 
 @test "uninstall: installer yaratgan bo'sh rc fayl o'chiriladi (keyingi ~/.profile soyalanmasin)" {

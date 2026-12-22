@@ -14,7 +14,7 @@ class Aidevix < Formula
   desc "One command, 47+ top AI CLIs — interactive launcher for terminal AI agents"
   homepage "https://github.com/SUNNATBEE/sunnatbeeCLI"
   url "https://github.com/SUNNATBEE/sunnatbeeCLI/archive/refs/tags/v1.12.0.tar.gz"
-  sha256 "408b567d8a76e6750c94c86cc67fe98714bcbad74c71271e79f9aecdfa84e03f"
+  sha256 "c494d9905e6da8b1d4e057a08eb2447ca338929c476764dcb8ff7e1f3f47fe50"
   license "MIT"
   head "https://github.com/SUNNATBEE/sunnatbeeCLI.git", branch: "main"
 

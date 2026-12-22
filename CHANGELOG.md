@@ -7,7 +7,14 @@ loyiha [Semantik versiyalash](https://semver.org/lang/uz/) (SemVer)ga amal qilad
 
 ## [Nashr qilinmagan]
 
+## [1.12.0] — 2026-12-22
+
 ### Tuzatildi
+- **Avto-yangilanish `curl | bash` o'rnatmalarida ishlamasdi.** `fetch --depth 1` shallow klon tarixini
+  uzib, "push qilinmagan lokal commitlar bor" degan noto'g'ri ogohlantirish bilan yangilanishni to'xtatardi.
+  Endi tarix kerak bo'lganda to'ldiriladi; haqiqiy lokal commitlar avvalgidek saqlanadi.
+  **Eski versiyada qolib ketganlar** o'rnatish buyrug'ini (`curl ... bootstrap.sh | bash`) bir marta qayta
+  ishga tushirsin — `bootstrap.sh` endi bunday o'rnatmani ham tiklaydi.
 - **macOS va Linux'da `aidevix` buyrug'i ishlaydi (stock macOS'da ham).** Ilgari macOS'ning
   tizim `bash 3.2`'sida `install.sh` va `aidevix` umuman ishlamasdi
   (`declare: -g: invalid option`, assotsiativ massivlar, `${x,,}`, `set -u` ostida bo'sh massiv).

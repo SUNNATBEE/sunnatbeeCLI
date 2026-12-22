@@ -2800,7 +2800,9 @@ auto_update() {
 
   # FETCH_HEAD — `git fetch origin <branch>` uni har doim yozadi (tracking ref
   # sozlamasidan qat'i nazar), shuning uchun ishonchli.
-  "${g[@]}" fetch --quiet --depth 1 origin "$branch" 2>/dev/null || return 0
+  # `--depth 1` ISHLATILMAYDI: u masofaviy commitni OTASIZ (shallow) qilib beradi,
+  # shunda quyidagi ajdod tekshiruvi HAR DOIM yiqiladi va yangilanish to'xtaydi.
+  "${g[@]}" fetch --quiet origin "$branch" 2>/dev/null || return 0
   local local_sha remote_sha
   local_sha="$("${g[@]}" rev-parse HEAD 2>/dev/null || true)"
   remote_sha="$("${g[@]}" rev-parse FETCH_HEAD 2>/dev/null || true)"
@@ -2816,6 +2818,13 @@ auto_update() {
   # push qilinmagan ish uchun ishchi daraxt TOZA ko'rinadi — va yo'q bo'ladi.
   # Bu shu repoda ishlaydiganlar uchun real xavf, chunki ~/.ai-cli bir vaqtning
   # o'zida ham o'rnatish papkasi, ham git ish papkasi.
+  # Shallow klonda tarix uzilgan bo'lishi mumkin (eski versiya `--depth 1` bilan
+  # yuklab qo'ygan) — xulosa chiqarishdan oldin tarixni to'ldiramiz.
+  if ! "${g[@]}" merge-base --is-ancestor "$local_sha" "$remote_sha" 2>/dev/null \
+    && [[ "$("${g[@]}" rev-parse --is-shallow-repository 2>/dev/null)" == "true" ]]; then
+    "${g[@]}" fetch --quiet --unshallow origin "$branch" 2>/dev/null || return 0
+    remote_sha="$("${g[@]}" rev-parse FETCH_HEAD 2>/dev/null || true)"
+  fi
   if ! "${g[@]}" merge-base --is-ancestor "$local_sha" "$remote_sha" 2>/dev/null; then
     log_warn "$(t "Avtomatik yangilash o'tkazib yuborildi: %s da push qilinmagan lokal commitlar bor." "$PROJECT_ROOT")"
     log_info "$(t "Ishingizni saqlang (git push), so'ng qo'lda yangilang: git pull --rebase")"

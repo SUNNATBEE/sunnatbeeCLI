@@ -60,6 +60,11 @@ fi
 GIT=(git -c http.schannelCheckRevoke=false)
 if [[ -d "$DEST/.git" ]]; then
   info "Mavjud o'rnatma topildi, yangilanmoqda: $DEST"
+  # Eski versiyalarning avto-yangilanishi shallow klon tarixini uzib qo'yardi va
+  # `pull --ff-only` yiqilardi — tarixni to'ldirib, fast-forward'ni tiklaymiz.
+  if [[ "$("${GIT[@]}" -C "$DEST" rev-parse --is-shallow-repository 2>/dev/null)" == "true" ]]; then
+    "${GIT[@]}" -C "$DEST" fetch --unshallow --quiet 2>/dev/null || true
+  fi
   if ! "${GIT[@]}" -C "$DEST" pull --ff-only --quiet; then
     err "❌ Yangilab bo'lmadi: $DEST"
     err "👉 Internet ulanishini tekshiring yoki shu papkani o'chirib qayta urinib ko'ring:"

@@ -222,6 +222,72 @@ EOF
   [ -f "$work/MYWORK.txt" ]
 }
 
+# === auto_update SHALLOW klonda ishlasin =====================================
+# HAQIQIY HODISA: bootstrap `clone --depth 1` qiladi, auto_update esa
+# `fetch --depth 1` qilardi — masofaviy commit otasiz bo'lib, ajdod tekshiruvi
+# HAR DOIM yiqilardi va hech bir `curl | bash` o'rnatmasi yangilanmasdi.
+_shallow_setup() {
+  local root; root="$(cd "$(dirname "$SELECTOR")/.." && pwd)"
+  SRC="$BATS_TEST_TMPDIR/src"; ORIGIN="$BATS_TEST_TMPDIR/origin.git"; INST="$BATS_TEST_TMPDIR/inst"
+  mkdir -p "$SRC"
+  cp -R "$root/bin" "$root/lib" "$root/config" "$root/VERSION" "$SRC/"
+  printf '#!/usr/bin/env bash\necho INSTALL_OK\n' > "$SRC/install.sh"
+  git init -q "$SRC"; git -C "$SRC" symbolic-ref HEAD refs/heads/main
+  git -C "$SRC" config user.email t@t; git -C "$SRC" config user.name t
+  git -C "$SRC" config commit.gpgsign false
+  git -C "$SRC" add -A; git -C "$SRC" commit -qm base
+  git init -q --bare "$ORIGIN"; git -C "$ORIGIN" symbolic-ref HEAD refs/heads/main
+  git -C "$SRC" push -q "$ORIGIN" main
+  git clone -q --depth 1 "file://$ORIGIN" "$INST"
+  [ "$(git -C "$INST" rev-parse --is-shallow-repository)" = "true" ]
+  local i
+  for i in 1 2; do
+    git -C "$SRC" commit -q --allow-empty -m "upstream $i"
+  done
+  git -C "$SRC" push -q "$ORIGIN" main
+  NEW="$(git -C "$SRC" rev-parse HEAD)"
+}
+_run_installed() {
+  run env -u CI -u AIDEVIX_NO_AUTOUPDATE AIDEVIX_UPDATE_INTERVAL=0 \
+    bash "$INST/bin/ai-selector.sh" --list </dev/null
+}
+
+@test "auto_update: shallow klon (curl | bash) yangilanadi" {
+  _shallow_setup
+  _run_installed
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$INST" rev-parse HEAD)" = "$NEW" ]
+}
+
+@test "auto_update: eski versiya tarixini uzib qo'ygan shallow klon ham tiklanadi" {
+  _shallow_setup
+  git -C "$INST" fetch -q --depth 1 origin main
+  ! git -C "$INST" merge-base --is-ancestor HEAD FETCH_HEAD
+  _run_installed
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$INST" rev-parse HEAD)" = "$NEW" ]
+}
+
+@test "auto_update: shallow klondagi lokal commit SAQLANADI" {
+  _shallow_setup
+  git -C "$INST" -c user.email=t@t -c user.name=t -c commit.gpgsign=false \
+    commit -q --allow-empty -m "lokal ish"
+  local mine; mine="$(git -C "$INST" rev-parse HEAD)"
+  _run_installed
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$INST" rev-parse HEAD)" = "$mine" ]
+}
+
+@test "bootstrap: tarixi uzilgan shallow o'rnatma qayta ishga tushirishda yangilanadi" {
+  _shallow_setup
+  git -C "$INST" fetch -q --depth 1 origin main
+  AI_CLI_HOME="$INST" AI_CLI_REPO="file://$ORIGIN" \
+    run bash "$(dirname "$SELECTOR")/../bootstrap.sh" </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *INSTALL_OK* ]]
+  [ "$(git -C "$INST" rev-parse HEAD)" = "$NEW" ]
+}
+
 # === 4. Menyu kadri BITTA yozuv bilan chiziladi ==============================
 # Miltillashning sababi: kadr har qator uchun alohida `printf` bilan
 # `/dev/tty` ga yozilardi (bitta kadr = 25-30 write). Endi bufer + DECSET 2026.

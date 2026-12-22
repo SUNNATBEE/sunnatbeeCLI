@@ -43,7 +43,7 @@ sep_char() { printf '%s' "${ICO_sep}"; }
 # body_of <ramka> — pastki uch qatorni (chiziq + status bar + footer) olib
 # tashlaydi. Status bar HAM ajratgich ishlatadi, lekin u maket ustuni EMAS —
 # tekislash tekshiruvlariga aralashmasligi kerak.
-body_of() { printf '%s\n' "$1" | head -n -3; }
+body_of() { printf '%s\n' "$1" | sed '$d' | sed '$d' | sed '$d'; }
 
 @test "maket: keng terminalda IKKI USTUN chiziladi (ajratgich bilan)" {
   local out s

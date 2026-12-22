@@ -6,14 +6,14 @@ Bu hujjat jarayonni oson va tushunarli qiladi.
 ## 🧭 Tezkor boshlash
 
 ```bash
-git clone https://github.com/SUNNATBEE/sunnatbeeCLI.git
+git clone https://github.com/SunnatbekYusupovTech/sunnatbeeCLI.git
 cd sunnatbeeCLI
 bash install.sh        # lokal o'rnatish
 ```
 
 ## 🐛 Xato (bug) haqida xabar berish
 
-1. Avval mavjud [issue'lar](https://github.com/SUNNATBEE/sunnatbeeCLI/issues)ni tekshiring.
+1. Avval mavjud [issue'lar](https://github.com/SunnatbekYusupovTech/sunnatbeeCLI/issues)ni tekshiring.
 2. Yangi issue oching va **bug report** shablonini to'ldiring.
 3. Iloji bo'lsa `aidevix --doctor` natijasini va to'liq xato matnini ilova qiling.
 

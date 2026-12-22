@@ -16,13 +16,13 @@
     "tui",
     "developer-tools"
   ],
-  "homepage": "https://github.com/SUNNATBEE/sunnatbeeCLI#readme",
+  "homepage": "https://github.com/SunnatbekYusupovTech/sunnatbeeCLI#readme",
   "bugs": {
-    "url": "https://github.com/SUNNATBEE/sunnatbeeCLI/issues"
+    "url": "https://github.com/SunnatbekYusupovTech/sunnatbeeCLI/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/SUNNATBEE/sunnatbeeCLI.git"
+    "url": "git+https://github.com/SunnatbekYusupovTech/sunnatbeeCLI.git"
   },
   "license": "MIT",
   "author": "SUNNATBEE <yusupovsunnatbek32@gmail.com>",

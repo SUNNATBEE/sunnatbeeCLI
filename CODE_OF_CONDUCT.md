@@ -37,7 +37,7 @@ namoyon etganda amal qiladi.
 ## Ijro
 
 Nojo'ya xatti-harakatlar haqida loyiha jamoasiga
-[issue](https://github.com/SUNNATBEE/sunnatbeeCLI/issues) yoki shaxsiy aloqa
+[issue](https://github.com/SunnatbekYusupovTech/sunnatbeeCLI/issues) yoki shaxsiy aloqa
 orqali xabar berish mumkin. Barcha shikoyatlar ko'rib chiqiladi va tegishli
 javob beriladi.
 

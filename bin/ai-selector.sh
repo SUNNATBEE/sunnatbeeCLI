@@ -2767,6 +2767,21 @@ add_agent() {
   log_success "$(t "Qo'shildi: %s  →  %s" "$name" "$USER_CONFIG")"
 }
 
+# Repo egasi GitHub'da nomini o'zgartirgan: SUNNATBEE -> SunnatbekYusupovTech.
+# Eski nom faqat redirect orqali ishlaydi va uni begona odam band qilishi mumkin,
+# shuning uchun eski o'rnatmalarning origin'ini yangi manzilga o'tkazamiz.
+# Fork, SSH va boshqa manzillarga TEGMAYDI.
+migrate_origin_url() {
+  local dir="$1" url
+  url="$(git -C "$dir" config --get remote.origin.url 2>/dev/null || true)"
+  case "$url" in
+    https://github.com/SUNNATBEE/sunnatbeeCLI|https://github.com/SUNNATBEE/sunnatbeeCLI.git)
+      git -C "$dir" remote set-url origin \
+        https://github.com/SunnatbekYusupovTech/sunnatbeeCLI.git 2>/dev/null || true ;;
+  esac
+  return 0
+}
+
 # --- Avtomatik yangilanish (git orqali) -----------------------------------
 # main'ga push qilingan o'zgarishlarni foydalanuvchilarga AVTOMATIK yetkazadi:
 # remote'da yangi commit bo'lsa, jim yuklab oladi, qisqa xabar beradi va yangi
@@ -2797,6 +2812,8 @@ auto_update() {
   # Lokal commit qilinmagan o'zgarishlar bo'lsa — ularni clobbering qilmaslik
   # uchun avtomatik yangilanishni o'tkazib yuboramiz (xavfsizlik).
   [[ -n "$("${g[@]}" status --porcelain 2>/dev/null)" ]] && return 0
+
+  migrate_origin_url "$PROJECT_ROOT"
 
   # FETCH_HEAD — `git fetch origin <branch>` uni har doim yozadi (tracking ref
   # sozlamasidan qat'i nazar), shuning uchun ishonchli.

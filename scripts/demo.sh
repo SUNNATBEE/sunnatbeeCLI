@@ -69,5 +69,5 @@ printf '%s  … ↑/↓ tanlang · yozib qidiring · ENTER ishga tushiradi%s\n\n
 pause 1.5
 
 printf '%s  ✦ aidevix — pip qaysi, npm qaysi buyruq edi… deb eslab o'\''tirmang.%s\n' "$C_PROMPT" "$C_RST"
-printf '%s    github.com/SUNNATBEE/sunnatbeeCLI%s\n\n' "$C_DIM" "$C_RST"
+printf '%s    github.com/SunnatbekYusupovTech/sunnatbeeCLI%s\n\n' "$C_DIM" "$C_RST"
 pause 1.5

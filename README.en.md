@@ -11,8 +11,8 @@ Not installed yet? It installs itself. 🪄
 
 [🇺🇿 O'zbekcha](./README.md) · **🇬🇧 English**
 
-[![Release](https://img.shields.io/github/v/release/SUNNATBEE/sunnatbeeCLI?label=release&logo=github&color=8a2be2&sort=semver)](https://github.com/SUNNATBEE/sunnatbeeCLI/releases/latest)
-[![CI](https://github.com/SUNNATBEE/sunnatbeeCLI/actions/workflows/ci.yml/badge.svg)](https://github.com/SUNNATBEE/sunnatbeeCLI/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/SunnatbekYusupovTech/sunnatbeeCLI?label=release&logo=github&color=8a2be2&sort=semver)](https://github.com/SunnatbekYusupovTech/sunnatbeeCLI/releases/latest)
+[![CI](https://github.com/SunnatbekYusupovTech/sunnatbeeCLI/actions/workflows/ci.yml/badge.svg)](https://github.com/SunnatbekYusupovTech/sunnatbeeCLI/actions/workflows/ci.yml)
 [![Shell](https://img.shields.io/badge/shell-bash%20%7C%20zsh-1f425f.svg?logo=gnu-bash&logoColor=white)](#)
 [![Powered by fzf](https://img.shields.io/badge/powered%20by-fzf-00b894.svg)](https://github.com/junegunn/fzf)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
@@ -20,7 +20,7 @@ Not installed yet? It installs itself. 🪄
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-555?logo=linux&logoColor=white)](#-installation)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](./CONTRIBUTING.md)
 [![Conventional Commits](https://img.shields.io/badge/Conventional%20Commits-1.0.0-fe5196?logo=conventionalcommits&logoColor=white)](https://www.conventionalcommits.org/)
-[![Stars](https://img.shields.io/github/stars/SUNNATBEE/sunnatbeeCLI?style=social)](https://github.com/SUNNATBEE/sunnatbeeCLI/stargazers)
+[![Stars](https://img.shields.io/github/stars/SunnatbekYusupovTech/sunnatbeeCLI?style=social)](https://github.com/SunnatbekYusupovTech/sunnatbeeCLI/stargazers)
 
 <br/>
 
@@ -33,10 +33,10 @@ Not installed yet? It installs itself. 🪄
 > **⚡ Quick install** — in Git Bash (Windows) or a terminal (Linux/macOS):
 >
 > ```bash
-> curl -fsSL https://raw.githubusercontent.com/SUNNATBEE/sunnatbeeCLI/main/bootstrap.sh | bash
+> curl -fsSL https://raw.githubusercontent.com/SunnatbekYusupovTech/sunnatbeeCLI/main/bootstrap.sh | bash
 > ```
 >
-> Then `source ~/.bashrc && aidevix`. Full guide: [**Installation**](#-installation) · Downloads: [**Releases**](https://github.com/SUNNATBEE/sunnatbeeCLI/releases/latest)
+> Then `source ~/.bashrc && aidevix`. Full guide: [**Installation**](#-installation) · Downloads: [**Releases**](https://github.com/SunnatbekYusupovTech/sunnatbeeCLI/releases/latest)
 
 ---
 
@@ -170,7 +170,7 @@ Before installing, make sure you have:
 #### 🐧 Linux / 🍎 macOS — `bash` or `zsh`
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/SUNNATBEE/sunnatbeeCLI/main/bootstrap.sh | bash
+curl -fsSL https://raw.githubusercontent.com/SunnatbekYusupovTech/sunnatbeeCLI/main/bootstrap.sh | bash
 ```
 
 > 🍎🐧 **macOS and Linux work out of the box — no extra setup.** The old `bash 3.2`
@@ -183,7 +183,7 @@ curl -fsSL https://raw.githubusercontent.com/SUNNATBEE/sunnatbeeCLI/main/bootstr
 <sub>No `curl`? Use `wget`:</sub>
 
 ```bash
-wget -qO- https://raw.githubusercontent.com/SUNNATBEE/sunnatbeeCLI/main/bootstrap.sh | bash
+wget -qO- https://raw.githubusercontent.com/SunnatbekYusupovTech/sunnatbeeCLI/main/bootstrap.sh | bash
 ```
 
 #### 🪟 Windows — Git Bash
@@ -191,7 +191,7 @@ wget -qO- https://raw.githubusercontent.com/SUNNATBEE/sunnatbeeCLI/main/bootstra
 Open **"Git Bash"** from the Start menu (NOT `cmd`/PowerShell) and run the same command:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/SUNNATBEE/sunnatbeeCLI/main/bootstrap.sh | bash
+curl -fsSL https://raw.githubusercontent.com/SunnatbekYusupovTech/sunnatbeeCLI/main/bootstrap.sh | bash
 ```
 
 > ❓ **"bash" not found?** You're in `cmd` or PowerShell. Close them and open
@@ -202,7 +202,7 @@ curl -fsSL https://raw.githubusercontent.com/SUNNATBEE/sunnatbeeCLI/main/bootstr
 > yours). Fix: add `--ssl-no-revoke`:
 >
 > ```bash
-> curl --ssl-no-revoke -fsSL https://raw.githubusercontent.com/SUNNATBEE/sunnatbeeCLI/main/bootstrap.sh | bash
+> curl --ssl-no-revoke -fsSL https://raw.githubusercontent.com/SunnatbekYusupovTech/sunnatbeeCLI/main/bootstrap.sh | bash
 > ```
 
 #### 📦 Via package managers
@@ -212,7 +212,7 @@ curl -fsSL https://raw.githubusercontent.com/SUNNATBEE/sunnatbeeCLI/main/bootstr
 npm install -g aidevix
 
 # Scoop (Windows)
-scoop bucket add aidevix https://github.com/SUNNATBEE/sunnatbeeCLI
+scoop bucket add aidevix https://github.com/SunnatbekYusupovTech/sunnatbeeCLI
 scoop install aidevix
 ```
 
@@ -235,7 +235,7 @@ The one-liner above does everything **automatically**:
 <summary><b>🛠️ Option B — Manual install (with git clone)</b></summary>
 
 ```bash
-git clone https://github.com/SUNNATBEE/sunnatbeeCLI.git ~/.ai-cli
+git clone https://github.com/SunnatbekYusupovTech/sunnatbeeCLI.git ~/.ai-cli
 bash ~/.ai-cli/install.sh
 ```
 

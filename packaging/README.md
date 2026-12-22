@@ -5,7 +5,7 @@ Aidevix CLI'ni turli paket menejerlari orqali tarqatish uchun manifestlar.
 | Menejer | Fayl | Buyruq |
 |---------|------|--------|
 | **npm** | `../package.json` + `../bin/cli.js` | `npm install -g aidevix` |
-| **Homebrew** | `homebrew/aidevix.rb` | `brew install SUNNATBEE/tap/aidevix` |
+| **Homebrew** | `homebrew/aidevix.rb` | `brew install SunnatbekYusupovTech/tap/aidevix` |
 | **Scoop** | `scoop/aidevix.json` | `scoop install aidevix` |
 
 ## npm
@@ -50,11 +50,11 @@ yiqiladi (u nusxada `scripts/` yo'q) — bu ataylab shunday.
 ## Homebrew
 
 `homebrew/aidevix.rb` ni o'z tap'ingizga joylang:
-`SUNNATBEE/homebrew-tap/Formula/aidevix.rb`. Har relizda `url` tegini va
+`SunnatbekYusupovTech/homebrew-tap/Formula/aidevix.rb`. Har relizda `url` tegini va
 `sha256` ni yangilang:
 
 ```bash
-curl -fsSL https://github.com/SUNNATBEE/sunnatbeeCLI/archive/refs/tags/vX.Y.Z.tar.gz | shasum -a 256
+curl -fsSL https://github.com/SunnatbekYusupovTech/sunnatbeeCLI/archive/refs/tags/vX.Y.Z.tar.gz | shasum -a 256
 ```
 
 ## Scoop
@@ -63,7 +63,7 @@ curl -fsSL https://github.com/SUNNATBEE/sunnatbeeCLI/archive/refs/tags/vX.Y.Z.ta
 yangi relizlarni avtomatik kuzatadi. Foydalanuvchi:
 
 ```powershell
-scoop bucket add aidevix https://github.com/SUNNATBEE/sunnatbeeCLI
+scoop bucket add aidevix https://github.com/SunnatbekYusupovTech/sunnatbeeCLI
 scoop install aidevix
 ```
 

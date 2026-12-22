@@ -20,7 +20,7 @@ o'chirilmagan bo'lsa) ko'pchilik foydalanuvchilar doimo eng yangi versiyada bo'l
 **Zaifliklarni ommaviy issue sifatida OCHMANG.** Buning o'rniga:
 
 1. **Afzal ko'rilgan yo'l** — GitHub'da
-   [Security Advisory](https://github.com/SUNNATBEE/sunnatbeeCLI/security/advisories/new)
+   [Security Advisory](https://github.com/SunnatbekYusupovTech/sunnatbeeCLI/security/advisories/new)
    orqali maxfiy xabar yuboring.
 2. Yoki to'g'ridan-to'g'ri elektron pochta: **yusupovsunnatbek32@gmail.com**
    (mavzu qatoriga `[SECURITY]` yozing).

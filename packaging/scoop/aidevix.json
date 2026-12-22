@@ -1,7 +1,7 @@
 {
   "version": "1.12.0",
   "description": "One command, 47+ top AI CLIs — interactive launcher for terminal AI agents (requires Git Bash).",
-  "homepage": "https://github.com/SUNNATBEE/sunnatbeeCLI",
+  "homepage": "https://github.com/SunnatbekYusupovTech/sunnatbeeCLI",
   "license": "MIT",
   "notes": [
     "Aidevix Git Bash ichida ishlaydi. Agar 'bash' topilmasa,",
@@ -11,7 +11,7 @@
     "Git": "git",
     "fzf": "fzf"
   },
-  "url": "https://github.com/SUNNATBEE/sunnatbeeCLI/archive/refs/tags/v1.12.0.zip",
+  "url": "https://github.com/SunnatbekYusupovTech/sunnatbeeCLI/archive/refs/tags/v1.12.0.zip",
   "extract_dir": "sunnatbeeCLI-1.12.0",
   "bin": [
     [
@@ -20,10 +20,10 @@
     ]
   ],
   "checkver": {
-    "github": "https://github.com/SUNNATBEE/sunnatbeeCLI"
+    "github": "https://github.com/SunnatbekYusupovTech/sunnatbeeCLI"
   },
   "autoupdate": {
-    "url": "https://github.com/SUNNATBEE/sunnatbeeCLI/archive/refs/tags/v$version.zip",
+    "url": "https://github.com/SunnatbekYusupovTech/sunnatbeeCLI/archive/refs/tags/v$version.zip",
     "extract_dir": "sunnatbeeCLI-$version"
   }
 }

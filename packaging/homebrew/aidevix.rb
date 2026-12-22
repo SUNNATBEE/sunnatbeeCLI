@@ -1,9 +1,9 @@
 # Homebrew formula — Aidevix CLI
 #
 # Bu faylni o'z tap'ingizga joylang (masalan `homebrew-tap` repozitoriyasi):
-#   SUNNATBEE/homebrew-tap/Formula/aidevix.rb
+#   SunnatbekYusupovTech/homebrew-tap/Formula/aidevix.rb
 # So'ng foydalanuvchilar shunday o'rnatadi:
-#   brew install SUNNATBEE/tap/aidevix
+#   brew install SunnatbekYusupovTech/tap/aidevix
 #
 # Yangi reliz chiqarganda yangilash:
 #   1) `url` dagi tegni (vX.Y.Z) yangilang.
@@ -12,11 +12,11 @@
 #      va quyiga qo'ying.
 class Aidevix < Formula
   desc "One command, 47+ top AI CLIs — interactive launcher for terminal AI agents"
-  homepage "https://github.com/SUNNATBEE/sunnatbeeCLI"
-  url "https://github.com/SUNNATBEE/sunnatbeeCLI/archive/refs/tags/v1.12.0.tar.gz"
+  homepage "https://github.com/SunnatbekYusupovTech/sunnatbeeCLI"
+  url "https://github.com/SunnatbekYusupovTech/sunnatbeeCLI/archive/refs/tags/v1.12.0.tar.gz"
   sha256 "c494d9905e6da8b1d4e057a08eb2447ca338929c476764dcb8ff7e1f3f47fe50"
   license "MIT"
-  head "https://github.com/SUNNATBEE/sunnatbeeCLI.git", branch: "main"
+  head "https://github.com/SunnatbekYusupovTech/sunnatbeeCLI.git", branch: "main"
 
   depends_on "bash"
   # fzf majburiy emas, lekin u bilan menyu ancha chiroyli (izlanadigan, preview'li).

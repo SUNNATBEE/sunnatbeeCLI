@@ -83,7 +83,7 @@ bash ~/.ai-cli/install.sh
 **Yechim:** Bu muammo **yangi versiyada tuzatilgan** — `aidevix` endi har ishga tushganda npm/pip papkalarini avtomatik qo'shadi. Eski o'rnatmani yangilang:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/SUNNATBEE/sunnatbeeCLI/main/bootstrap.sh | bash
+curl -fsSL https://raw.githubusercontent.com/SunnatbekYusupovTech/sunnatbeeCLI/main/bootstrap.sh | bash
 ```
 
 So'ng terminalni qayta oching.
@@ -156,7 +156,7 @@ Eng ko'p uchraydigan **3 ta sabab** va yechimi:
 
 ```bash
 rm -rf ~/.ai-cli
-curl -fsSL https://raw.githubusercontent.com/SUNNATBEE/sunnatbeeCLI/main/bootstrap.sh | bash
+curl -fsSL https://raw.githubusercontent.com/SunnatbekYusupovTech/sunnatbeeCLI/main/bootstrap.sh | bash
 ```
 
 ---
@@ -188,7 +188,7 @@ sizning kompyuteringizdagi xato emas — tarmoq/proksi cheklovi.
 **Yechim:** Buyruqqa `--ssl-no-revoke` qo'shing (bu tekshiruvni o'tkazib yuboradi):
 
 ```bash
-curl --ssl-no-revoke -fsSL https://raw.githubusercontent.com/SUNNATBEE/sunnatbeeCLI/main/bootstrap.sh | bash
+curl --ssl-no-revoke -fsSL https://raw.githubusercontent.com/SunnatbekYusupovTech/sunnatbeeCLI/main/bootstrap.sh | bash
 ```
 
 > 💡 O'rnatishdan keyin **ichki yuklab olishlar** (fzf, agentlar, avtomatik
@@ -201,6 +201,6 @@ curl --ssl-no-revoke -fsSL https://raw.githubusercontent.com/SUNNATBEE/sunnatbee
 
 ### Yechim topilmadimi?
 
-[**Yangi muammo (issue) oching**](https://github.com/SUNNATBEE/sunnatbeeCLI/issues) — xato matnini va `aidevix --doctor` natijasini ilova qiling.
+[**Yangi muammo (issue) oching**](https://github.com/SunnatbekYusupovTech/sunnatbeeCLI/issues) — xato matnini va `aidevix --doctor` natijasini ilova qiling.
 
 </div>

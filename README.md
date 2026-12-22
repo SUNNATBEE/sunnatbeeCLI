@@ -11,8 +11,8 @@ O'rnatilmagan bo'lsa — o'zi o'rnatadi. 🪄
 
 **🇺🇿 O'zbekcha** · [🇬🇧 English](./README.en.md)
 
-[![Release](https://img.shields.io/github/v/release/SUNNATBEE/sunnatbeeCLI?label=release&logo=github&color=8a2be2&sort=semver)](https://github.com/SUNNATBEE/sunnatbeeCLI/releases/latest)
-[![CI](https://github.com/SUNNATBEE/sunnatbeeCLI/actions/workflows/ci.yml/badge.svg)](https://github.com/SUNNATBEE/sunnatbeeCLI/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/SunnatbekYusupovTech/sunnatbeeCLI?label=release&logo=github&color=8a2be2&sort=semver)](https://github.com/SunnatbekYusupovTech/sunnatbeeCLI/releases/latest)
+[![CI](https://github.com/SunnatbekYusupovTech/sunnatbeeCLI/actions/workflows/ci.yml/badge.svg)](https://github.com/SunnatbekYusupovTech/sunnatbeeCLI/actions/workflows/ci.yml)
 [![Shell](https://img.shields.io/badge/shell-bash%20%7C%20zsh-1f425f.svg?logo=gnu-bash&logoColor=white)](#)
 [![Powered by fzf](https://img.shields.io/badge/powered%20by-fzf-00b894.svg)](https://github.com/junegunn/fzf)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
@@ -20,10 +20,10 @@ O'rnatilmagan bo'lsa — o'zi o'rnatadi. 🪄
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-555?logo=linux&logoColor=white)](#-ornatish-installation)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](./CONTRIBUTING.md)
 [![Conventional Commits](https://img.shields.io/badge/Conventional%20Commits-1.0.0-fe5196?logo=conventionalcommits&logoColor=white)](https://www.conventionalcommits.org/)
-[![Stars](https://img.shields.io/github/stars/SUNNATBEE/sunnatbeeCLI?style=social)](https://github.com/SUNNATBEE/sunnatbeeCLI/stargazers)
+[![Stars](https://img.shields.io/github/stars/SunnatbekYusupovTech/sunnatbeeCLI?style=social)](https://github.com/SunnatbekYusupovTech/sunnatbeeCLI/stargazers)
 
 [![⚡ Hoziroq o'rnatish](https://img.shields.io/badge/⚡_Hoziroq_o'rnatish-bir_buyruq-ff69b4?style=for-the-badge)](#-ornatish-installation)
-[![📦 Eng so'nggi reliz](https://img.shields.io/badge/📦_Eng_so'nggi_reliz-v1.12.0-8a2be2?style=for-the-badge&logo=github)](https://github.com/SUNNATBEE/sunnatbeeCLI/releases/latest)
+[![📦 Eng so'nggi reliz](https://img.shields.io/badge/📦_Eng_so'nggi_reliz-v1.12.0-8a2be2?style=for-the-badge&logo=github)](https://github.com/SunnatbekYusupovTech/sunnatbeeCLI/releases/latest)
 
 <br/>
 
@@ -36,10 +36,10 @@ O'rnatilmagan bo'lsa — o'zi o'rnatadi. 🪄
 > **⚡ Tezkor o'rnatish** — Git Bash (Windows) yoki terminal (Linux/macOS)da:
 >
 > ```bash
-> curl -fsSL https://raw.githubusercontent.com/SUNNATBEE/sunnatbeeCLI/main/bootstrap.sh | bash
+> curl -fsSL https://raw.githubusercontent.com/SunnatbekYusupovTech/sunnatbeeCLI/main/bootstrap.sh | bash
 > ```
 >
-> So'ng `source ~/.bashrc && aidevix`. To'liq qo'llanma: [**O'rnatish**](#-ornatish-installation) · Yuklab olish: [**Releases**](https://github.com/SUNNATBEE/sunnatbeeCLI/releases/latest)
+> So'ng `source ~/.bashrc && aidevix`. To'liq qo'llanma: [**O'rnatish**](#-ornatish-installation) · Yuklab olish: [**Releases**](https://github.com/SunnatbekYusupovTech/sunnatbeeCLI/releases/latest)
 
 ---
 
@@ -204,7 +204,7 @@ Qaysi dasturda ishlayotganingizga qarab quyidagilardan **birini** nusxalab,
 #### 🐧 Linux / 🍎 macOS — `bash` yoki `zsh`
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/SUNNATBEE/sunnatbeeCLI/main/bootstrap.sh | bash
+curl -fsSL https://raw.githubusercontent.com/SunnatbekYusupovTech/sunnatbeeCLI/main/bootstrap.sh | bash
 ```
 
 > 🍎🐧 **macOS va Linux — qo'shimcha sozlash kerak emas.** Stock macOS'dagi
@@ -217,7 +217,7 @@ curl -fsSL https://raw.githubusercontent.com/SUNNATBEE/sunnatbeeCLI/main/bootstr
 <sub>`curl` yo'q bo'lsa, `wget` bilan:</sub>
 
 ```bash
-wget -qO- https://raw.githubusercontent.com/SUNNATBEE/sunnatbeeCLI/main/bootstrap.sh | bash
+wget -qO- https://raw.githubusercontent.com/SunnatbekYusupovTech/sunnatbeeCLI/main/bootstrap.sh | bash
 ```
 
 #### 🪟 Windows — Git Bash
@@ -226,7 +226,7 @@ Start menyudan **"Git Bash"** dasturini oching (oddiy `cmd`/PowerShell EMAS) va
 xuddi yuqoridagi buyruqni yozing:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/SUNNATBEE/sunnatbeeCLI/main/bootstrap.sh | bash
+curl -fsSL https://raw.githubusercontent.com/SunnatbekYusupovTech/sunnatbeeCLI/main/bootstrap.sh | bash
 ```
 
 > ❓ **"bash" topilmadi degan xato?** Demak siz `cmd` yoki PowerShell'dasiz.
@@ -237,7 +237,7 @@ curl -fsSL https://raw.githubusercontent.com/SUNNATBEE/sunnatbeeCLI/main/bootstr
 > emas). Yechimi — buyruqqa `--ssl-no-revoke` qo'shing:
 >
 > ```bash
-> curl --ssl-no-revoke -fsSL https://raw.githubusercontent.com/SUNNATBEE/sunnatbeeCLI/main/bootstrap.sh | bash
+> curl --ssl-no-revoke -fsSL https://raw.githubusercontent.com/SunnatbekYusupovTech/sunnatbeeCLI/main/bootstrap.sh | bash
 > ```
 
 > 💡 **Windows'da `aidevix` buyrug'ini ishlatish:** o'rnatishdan keyin `aidevix`
@@ -252,7 +252,7 @@ curl -fsSL https://raw.githubusercontent.com/SUNNATBEE/sunnatbeeCLI/main/bootstr
 npm install -g aidevix
 
 # Scoop (Windows)
-scoop bucket add aidevix https://github.com/SUNNATBEE/sunnatbeeCLI
+scoop bucket add aidevix https://github.com/SunnatbekYusupovTech/sunnatbeeCLI
 scoop install aidevix
 ```
 
@@ -277,7 +277,7 @@ Yuqoridagi buyruq qaysi terminalda bo'lsa ham, hamma narsani **avtomatik** bajar
 Avtomatik buyruqni ishlatishni xohlamasangiz:
 
 ```bash
-git clone https://github.com/SUNNATBEE/sunnatbeeCLI.git ~/.ai-cli
+git clone https://github.com/SunnatbekYusupovTech/sunnatbeeCLI.git ~/.ai-cli
 bash ~/.ai-cli/install.sh
 ```
 

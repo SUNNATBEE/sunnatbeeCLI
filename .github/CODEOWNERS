@@ -2,10 +2,10 @@
 # https://docs.github.com/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
 
 # Standart — butun repozitoriya.
-*           @SUNNATBEE
+*           @SunnatbekYusupovTech
 
 # Kritik yadro.
-/bin/       @SUNNATBEE
-/lib/       @SUNNATBEE
-/install.sh @SUNNATBEE
-/bootstrap.sh @SUNNATBEE
+/bin/       @SunnatbekYusupovTech
+/lib/       @SunnatbekYusupovTech
+/install.sh @SunnatbekYusupovTech
+/bootstrap.sh @SunnatbekYusupovTech

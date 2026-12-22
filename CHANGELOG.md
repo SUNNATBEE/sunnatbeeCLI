@@ -7,6 +7,12 @@ loyiha [Semantik versiyalash](https://semver.org/lang/uz/) (SemVer)ga amal qilad
 
 ## [Nashr qilinmagan]
 
+### Xavfsizlik
+- **Barcha havolalar yangi GitHub manziliga o'tkazildi:** `SunnatbekYusupovTech/sunnatbeeCLI`.
+  Eski `SUNNATBEE` nomi endi mavjud emas va faqat redirect orqali ishlardi: uni begona odam band
+  qilsa, o'rnatish buyrug'i begona kodni yuklashi mumkin edi. Oldingi `curl`/`git` o'rnatmalari
+  keyingi yangilanishda `origin` manzilini o'zi almashtiradi (fork va SSH manzillarga tegilmaydi).
+
 ## [1.12.0] — 2026-12-22
 
 ### Tuzatildi
@@ -639,6 +645,6 @@ Birinchi barqaror (production) nashr. 🎉
 - **Qo'llab-quvvatlanmaydigan OS** (masalan Cursor Windows'da) — adashtiruvchi
   "internet/sudo" o'rniga halol, aniq xabar ko'rsatiladi.
 
-[Nashr qilinmagan]: https://github.com/SUNNATBEE/sunnatbeeCLI/compare/v1.1.0...HEAD
-[1.1.0]: https://github.com/SUNNATBEE/sunnatbeeCLI/compare/v1.0.0...v1.1.0
-[1.0.0]: https://github.com/SUNNATBEE/sunnatbeeCLI/releases/tag/v1.0.0
+[Nashr qilinmagan]: https://github.com/SunnatbekYusupovTech/sunnatbeeCLI/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/SunnatbekYusupovTech/sunnatbeeCLI/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/SunnatbekYusupovTech/sunnatbeeCLI/releases/tag/v1.0.0

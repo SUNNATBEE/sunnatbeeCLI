@@ -59,7 +59,7 @@ curl localhost:3000/v1/stats
 
 ## Railway'ga deploy
 
-1. **Yangi loyiha** → *Deploy from GitHub repo* → `SUNNATBEE/sunnatbeeCLI`.
+1. **Yangi loyiha** → *Deploy from GitHub repo* → `SunnatbekYusupovTech/sunnatbeeCLI`.
 2. Servis **Settings → Root Directory** = `server` (Dockerfile shu yerda).
 3. Loyihaga **Redis** qo'shing: *New → Database → Add Redis*. Railway
    `REDIS_URL` o'zgaruvchisini avtomatik ulaydi.

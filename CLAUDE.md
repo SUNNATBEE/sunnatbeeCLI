@@ -137,7 +137,7 @@ bats tests/foo.bats   # bitta fayl
 - **TAB vs bo'sh maydon:** `build_rows` ichida TAB o'rniga `\037` (US) ishlatiladi — bo'sh maydonlar "yutilmasligi" uchun.
 - **fzf stdin'ni band qiladi:** TTY o'qishlar `/dev/tty`dan, bo'lmasa `&2`/stdin'dan (qarang `ensure_installed`, `prompt_tty`).
 - **`source`-qorovuli:** `ai-selector.sh` oxiri `[[ "${BASH_SOURCE[0]}" == "${0}" ]]` bilan himoyalangan — testda `source` qilsa `main` ishlamaydi. BUNI O'CHIRMA.
-- **Repo nomi:** GitHub'da `SUNNATBEE/sunnatbeeCLI`, buyruq nomi esa `aidevix`.
+- **Repo nomi:** GitHub'da `SunnatbekYusupovTech/sunnatbeeCLI`, buyruq nomi esa `aidevix`.
 
 ## Reliz vaqtidagi qo'lda yangilanadigan joylar (versiya bump)
 `VERSION` + `package.json:version` + `packaging/homebrew/aidevix.rb` (`url` teg + `sha256`) + `packaging/scoop/aidevix.json` (`version` + `extract_dir`) + `man/aidevix.1` (`.TH` qatori). Release teg `vX.Y.Z` `VERSION`ga mos bo'lishi shart (CI tekshiradi).

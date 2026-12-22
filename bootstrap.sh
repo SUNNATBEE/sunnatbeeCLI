@@ -3,7 +3,7 @@
 # bootstrap.sh — Aidevix CLI'ni BITTA BUYRUQ bilan o'rnatish.
 #
 # Foydalanish (o'quvchilar uchun):
-#   curl -fsSL https://raw.githubusercontent.com/SUNNATBEE/sunnatbeeCLI/main/bootstrap.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/SunnatbekYusupovTech/sunnatbeeCLI/main/bootstrap.sh | bash
 #
 # Nima qiladi:
 #   1. git va curl mavjudligini tekshiradi.
@@ -11,14 +11,14 @@
 #   3. install.sh'ni ishga tushiradi.
 #
 # Sozlanadigan muhit o'zgaruvchilari:
-#   AI_CLI_REPO   — repozitoriya URL'i (standart: SUNNATBEE/sunnatbeeCLI)
+#   AI_CLI_REPO   — repozitoriya URL'i (standart: SunnatbekYusupovTech/sunnatbeeCLI)
 #   AI_CLI_HOME   — o'rnatish katalogi (standart: ~/.ai-cli)
 #
 # Exit kodlari: 0 — muvaffaqiyat, 1 — xato, 127 — kerakli vosita yo'q.
 
 set -Eeuo pipefail
 
-REPO="${AI_CLI_REPO:-https://github.com/SUNNATBEE/sunnatbeeCLI.git}"
+REPO="${AI_CLI_REPO:-https://github.com/SunnatbekYusupovTech/sunnatbeeCLI.git}"
 DEST="${AI_CLI_HOME:-$HOME/.ai-cli}"
 
 info()  { printf '\033[0;34m[i]\033[0m %s\n' "$*" >&2; }
@@ -60,6 +60,11 @@ fi
 GIT=(git -c http.schannelCheckRevoke=false)
 if [[ -d "$DEST/.git" ]]; then
   info "Mavjud o'rnatma topildi, yangilanmoqda: $DEST"
+  # Eski GitHub nomi (SUNNATBEE) endi mavjud emas — origin'ni yangi manzilga o'tkazamiz.
+  case "$("${GIT[@]}" -C "$DEST" config --get remote.origin.url 2>/dev/null || true)" in
+    https://github.com/SUNNATBEE/sunnatbeeCLI|https://github.com/SUNNATBEE/sunnatbeeCLI.git)
+      "${GIT[@]}" -C "$DEST" remote set-url origin https://github.com/SunnatbekYusupovTech/sunnatbeeCLI.git ;;
+  esac
   # Eski versiyalarning avto-yangilanishi shallow klon tarixini uzib qo'yardi va
   # `pull --ff-only` yiqilardi — tarixni to'ldirib, fast-forward'ni tiklaymiz.
   if [[ "$("${GIT[@]}" -C "$DEST" rev-parse --is-shallow-repository 2>/dev/null)" == "true" ]]; then

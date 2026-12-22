@@ -105,6 +105,17 @@ setup() {
   [[ "$output" == *"Alpha CLI"* ]]
 }
 
+@test "quick_launch: rovo mustaqil Rovo CLI'ni argumentsiz ishga tushiradi" {
+  export AI_PULT_CONFIG="$PROJECT_ROOT/config/agents.conf"
+  local dir="$BATS_TEST_TMPDIR/bin"
+  mkdir -p "$dir"
+  printf '%s\n' '#!/usr/bin/env bash' 'set -Eeuo pipefail' 'echo "ROVO_ARGS=$#"' > "$dir/rovo"
+  chmod +x "$dir/rovo"
+  PATH="$dir:$PATH" run_cli rovo
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"ROVO_ARGS=0"* ]]
+}
+
 # --- quick_launch resolutsiyasi (launch_agent stub bilan) ----------------
 # Haqiqiy ishga tushirishni (exec) o'rniga stub qo'yib, faqat tanlov mantig'ini
 # tekshiramiz.

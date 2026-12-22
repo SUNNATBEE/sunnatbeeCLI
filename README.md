@@ -4,7 +4,7 @@
 
 # ✦ Aidevix CLI
 
-### *Bitta buyruq. 47 ta top AI CLI. Cheksiz imkoniyat.*
+### *Bitta buyruq. 48 ta top AI CLI. Cheksiz imkoniyat.*
 
 `aidevix` deb yozing → ro'yxatdan tanlang → CLI avtomatik ishga tushadi.
 O'rnatilmagan bo'lsa — o'zi o'rnatadi. 🪄
@@ -45,7 +45,7 @@ O'rnatilmagan bo'lsa — o'zi o'rnatadi. 🪄
 
 ## 📖 Loyiha haqida
 
-**Aidevix CLI** — terminaldagi 47 ta top AI CLI agentini (Claude Code, Codex,
+**Aidevix CLI** — terminaldagi 48 ta top AI CLI agentini (Claude Code, Codex,
 Gemini, Copilot, Aider, Ollama va h.k.) yagona interaktiv menyu orqali bitta
 buyruq bilan boshqarish vositasi. `bash`, `zsh`, `cmd` va `PowerShell`'da ishlaydi.
 
@@ -67,7 +67,7 @@ buyruq bilan boshqarish vositasi. `bash`, `zsh`, `cmd` va `PowerShell`'da ishlay
 |---|---|---|
 | 🎨 | **Professional dizayn** | AD logosi + gradientli banner, jonli **spinner** animatsiyasi, rangli preview — toza va zamonaviy |
 | ⚡ | **Bir buyruq bilan o'rnatish** | `curl ... \| bash` — qolgani avtomatik |
-| 🎛️ | **Yagona `aidevix` menyusi** | 47 ta top AI CLI bitta interaktiv ro'yxatda (status + preview) |
+| 🎛️ | **Yagona `aidevix` menyusi** | 48 ta top AI CLI bitta interaktiv ro'yxatda (status + preview) |
 | 🪄 | **Avtomatik o'rnatish** | Tanlangan CLI yo'q bo'lsa — ruxsat so'rab o'zi o'rnatadi |
 | 🔐 | **Login yo'riqnomasi** | Har agent uchun qaysi login/API kalit kerakligi ko'rsatiladi; kalitlar saqlanmaydi |
 | 🚀 | **Tezkor ishga tushirish** | `aidevix claude` — menyusiz, to'g'ridan-to'g'ri |
@@ -139,10 +139,12 @@ buyruq bilan boshqarish vositasi. `bash`, `zsh`, `cmd` va `PowerShell`'da ishlay
 | 45 | 📝 aicommits | `aicommits` | Tools | 🔑 |
 | 46 | 🔎 Cody | `cody` | Coding | 🌐 / 🔑 |
 | 47 | 🛠 Gorilla CLI | `gorilla` | Chat | 🆓 **bepul** |
+| 48 | 🤖 [Atlassian Rovo CLI](https://community.atlassian.com/forums/discussion/3315222/introducing-rovo-cli-beta) | `rovo` | Coding | 🌐 |
 
 > **Login belgilari:** 🔑 API kalit · 🌐 brauzer orqali login · 💳 obuna · 🆓 **bepul** (ochiq manba / bepul tier).
 > 💡 **`aidevix --free`** — faqat bepul agentlarni ko'rsatadi (22 ta).
 > Ro'yxat `config/agents.conf`'da — istalgancha o'zgartirish/qo'shish mumkin.
+> Mustaqil Rovo CLI'ni qo'lda o'rnating, so'ng `aidevix rovo` buyrug'ini bajaring. So'ralsa, brauzer orqali Atlassian hisobingizga kiring.
 > ⚠️ Cursor Agent hozircha Windows'da ishlamaydi; Antigravity — qo'lda yuklab olinadi
 > (IDE); GitHub CLI Windows'da `winget install GitHub.cli` bilan ham o'rnatiladi.
 
@@ -734,7 +736,7 @@ aidevix-cli/
 │   ├── _aidevix          # zsh native completion
 │   └── aidevix.fish      # fish completion
 └── config/
-    └── agents.conf       # Agentlar ro'yxati (47 ta top AI CLI)
+    └── agents.conf       # Agentlar ro'yxati (48 ta top AI CLI)
 ```
 
 ---

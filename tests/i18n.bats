@@ -127,6 +127,17 @@ setup() {
   [[ "$output" == *"Anthropic's official Claude coding agent"* ]]
 }
 
+@test "parse_agents: Rovo CLI — inglizcha izoh, brauzer orqali kirish va Atlassian provayderi" {
+  AIDEVIX_LANG=en load_selector
+  run parse_agents "$REPO_CONFIG"
+  [ "$status" -eq 0 ]
+  local row
+  row="$(printf '%s\n' "$output" | awk -F '\t' '$3 == "rovo"')"
+  [[ "$row" == *"Atlassian coding assistant (manual install)"* ]]
+  [[ "$row" == *"Sign in to Atlassian in your browser"* ]]
+  [[ "$row" == *$'\tbrowser\tatlassian' ]]
+}
+
 @test "build_rows: UZ rejimda izohlar o'zbekcha qoladi" {
   run build_rows "$REPO_CONFIG"
   [ "$status" -eq 0 ]
